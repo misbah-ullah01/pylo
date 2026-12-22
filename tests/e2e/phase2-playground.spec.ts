@@ -146,21 +146,24 @@ test("Studio Blocks: Blockly workspace generates live Python and runs turtle dra
   await expect(page.getByTestId("turtle-line")).toHaveCount(4);
 });
 
-test("Curriculum & Map Replay: previously solved World 1 lesson is clickable & playable, and World 4 beginner print() works", async ({
+test("Curriculum & Map Replay: fresh visitor starts at 0 stars, completes Lesson 1 to unlock Lesson 2, and can replay Lesson 1", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
 
-  // 1. Open World Map and click a previously solved World 1 lesson to replay it
+  // 1. Fresh visitor on /map starts with 0 stars, 0-day streak, 0 freezes
   await page.goto("/map", { waitUntil: "networkidle" });
-  await page
-    .getByRole("link", { name: /What Is a Program\?/i })
-    .click();
+  await expect(page.getByTestId("map-stars-count")).toContainText("0 Stars");
+  await expect(page.getByTestId("map-streak-count")).toContainText("0-Day Streak");
+  await expect(page.getByTestId("map-freeze-count")).toContainText("0 Freezes");
+
+  // Click unlocked Lesson 1
+  await page.getByRole("link", { name: /What Is a Program\?/i }).click();
   await expect(page).toHaveURL(/\/lesson\/w01-l01/);
 
-  // Story & real-life analogy visible (assuming zero prior coding knowledge)
+  // Story, real-life analogy & Mini Theory visible
   await expect(page.getByText("Meet Robo-Pip in Robot Village!")).toBeVisible();
-  await expect(page.getByText("Real-Life Example: Wearing Shoes")).toBeVisible();
+  await expect(page.getByText("How Computers Think (Mini Theory)")).toBeVisible();
 
   // Play the Robot Maze Game (starter has 1 forward; add 2 more to walk 3 tiles to flag)
   await page.getByRole("button", { name: /Next: 2\. Robot Game/i }).click();
@@ -191,20 +194,14 @@ test("Curriculum & Map Replay: previously solved World 1 lesson is clickable & p
     .click();
   await expect(page.getByText("Score: 3 / 3 correct!")).toBeVisible();
 
-  // 2. Open World 4 Lesson 1 (beginner print(), zero type casting)
-  await page.goto("/lesson/w04-l01", { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "3. Try Python" }).click();
-  await waitForPyodideReady(page);
-
-  await page.getByRole("button", { name: "Check Solution" }).click();
+  // Return to /map -> now shows 3 Stars, 1-Day Streak, Lesson 1 replayable, Lesson 2 unlocked!
+  await page.goto("/map", { waitUntil: "networkidle" });
+  await expect(page.getByTestId("map-stars-count")).toContainText("3 Stars");
+  await expect(page.getByTestId("map-streak-count")).toContainText("1-Day Streak");
   await expect(
-    page.locator('[data-testid="exercise-test-list"] [aria-label="Failed"]'),
-  ).toHaveCount(1, { timeout: 15000 });
-
-  await setCodeMirrorValue(page, 'print("Salam, Pip!")\n');
-  await page.getByRole("button", { name: "Check Solution" }).click();
-  await expect(page.getByText(/greeted Pip/i)).toBeVisible({ timeout: 15000 });
+    page.getByRole("link", { name: /What Is a Program\?/i }),
+  ).toBeVisible();
   await expect(
-    page.locator('[data-testid="exercise-test-list"] [aria-label="Passed"]'),
-  ).toHaveCount(1);
+    page.getByRole("link", { name: /Turning Corners Around the Well/i }),
+  ).toBeVisible();
 });

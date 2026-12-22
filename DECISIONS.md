@@ -90,3 +90,18 @@ Record every architectural, product, and library decision here. Before using a l
   - **OTP abuse protection:** 60-second resend cooldown, max 5 requests per 15-minute window per email/IP, 10-minute expiry, CAPTCHA check, and identical generic UI response regardless of whether an email exists.
   - **RLS & Postgres migrations:** All 13 tables in `supabase/migrations/001_initial_schema.sql` have RLS enabled; `attempts` stores only outcomes (zero child source code per ADR-004); child deletion cascades across all child-linked tables.
 - **Verification:** Verified via Vitest (`tests/unit/security.test.ts`) and Playwright (`tests/e2e/phase3-accounts-security.spec.ts`).
+
+## ADR-008: Owner UX & Security Refinements (4-Digit PIN, Custom SVG Avatars, Zero-Start Progress, Earned Freezes, Parent Re-Auth Gate)
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Context:** Owner review of Phase 3 identified 7 UX/security gaps: raw system emojis looked inconsistent, Picture PIN was not preferred, Dialog focus stole cursor while typing nickname, fresh child accounts showed pre-seeded stars/streaks/unlocks, streak freezes weren't earned, children could navigate directly to `/parent`, and header still showed "Parent Login" when already signed in.
+- **Decisions:**
+  - Replace Picture PIN with a **4-digit numeric PIN** (salted `scrypt` hash + 5-attempt / 15-minute lockout).
+  - Replace all raw emojis with original chunky-outlined SVG `<ChildAvatar />` badges and Lucide icons.
+  - Fix `Dialog.tsx` `useEffect` dependency (`[open]` only, `onClose` via ref) so typing inside modal inputs never loses focus.
+  - Start every fresh account at **0 stars, 0-day streak, 0 freezes, and only `w01-l01` unlocked**; persist completions via `POST /api/progress` with server-side prerequisite enforcement.
+  - Award `+1` Streak Freeze (max 3) only when earned: every **3 consecutive streak days** OR upon first completion of a **World Boss Project**.
+  - Lock the Parent Gate (`parentGateUnlocked: false`) whenever a child unlocks their profile; require fresh parent email OTP re-authentication to access `/parent`, create/delete children, or export data.
+  - Make `AppHeader` and `/` dynamically session-aware (signed out vs. Parent Mode vs. Child Mode).
+- **Verification:** Verified via Vitest (`tests/unit/security.test.ts`) and Playwright (`tests/e2e/phase3-accounts-security.spec.ts` + `tests/e2e/phase2-playground.spec.ts`).

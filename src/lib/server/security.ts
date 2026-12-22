@@ -8,32 +8,16 @@ export const OTP_MAX_PER_WINDOW = 5;
 export const PIN_MAX_FAILED_ATTEMPTS = 5;
 export const PIN_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 
-export const PICTURE_PIN_SYMBOLS = [
-  { id: "cat", emoji: "🐱", label: "Cat" },
-  { id: "rocket", emoji: "🚀", label: "Rocket" },
-  { id: "mango", emoji: "🥭", label: "Mango" },
-  { id: "cricket", emoji: "🏏", label: "Cricket" },
-  { id: "robot", emoji: "🤖", label: "Robot" },
-  { id: "star", emoji: "🌟", label: "Star" },
-  { id: "turtle", emoji: "🐢", label: "Turtle" },
-  { id: "guitar", emoji: "🎸", label: "Guitar" },
-] as const;
+export const VALID_AVATAR_IDS = new Set<string>([
+  "snow-leopard",
+  "markhor",
+  "falcon",
+  "panda",
+  "robot",
+  "astronaut",
+]);
 
-export const PRESET_AVATARS = [
-  { id: "snow-leopard", emoji: "🐆", label: "Snow Leopard" },
-  { id: "markhor", emoji: "🐐", label: "Markhor" },
-  { id: "falcon", emoji: "🦅", label: "Falcon" },
-  { id: "panda", emoji: "🐼", label: "Panda" },
-  { id: "robot", emoji: "🤖", label: "Robo-Pip" },
-  { id: "astronaut", emoji: "🧑‍🚀", label: "Explorer" },
-] as const;
-
-export const VALID_PIN_IDS = new Set<string>(
-  PICTURE_PIN_SYMBOLS.map((s) => s.id),
-);
-export const VALID_AVATAR_IDS = new Set<string>(
-  PRESET_AVATARS.map((a) => a.id),
-);
+export const FOUR_DIGIT_PIN_REGEX = /^\d{4}$/;
 
 function getSessionSecret(): string {
   return (
@@ -43,26 +27,23 @@ function getSessionSecret(): string {
 }
 
 /**
- * Hash a 4-picture PIN using salted scrypt (never stored in plaintext).
+ * Hash a 4-digit child PIN using salted scrypt (never stored in plaintext).
  */
-export function hashPicturePin(pin: string[]): string {
-  if (pin.length !== 4 || !pin.every((p) => VALID_PIN_IDS.has(p))) {
-    throw new Error("Picture PIN must contain exactly 4 valid picture IDs.");
+export function hashChildPin(pin: string): string {
+  if (!FOUR_DIGIT_PIN_REGEX.test(pin)) {
+    throw new Error("Child PIN must be exactly 4 digits.");
   }
   const salt = crypto.randomBytes(16).toString("hex");
-  const normalized = pin.join(":");
-  const derived = crypto.scryptSync(normalized, salt, 32).toString("hex");
+  const derived = crypto.scryptSync(pin, salt, 32).toString("hex");
   return `scrypt$${salt}$${derived}`;
 }
 
-export function verifyPicturePin(pin: string[], storedHash: string): boolean {
-  if (pin.length !== 4 || !pin.every((p) => VALID_PIN_IDS.has(p))) {
-    return false;
-  }
+export function verifyChildPinHash(pin: string, storedHash: string): boolean {
+  if (!FOUR_DIGIT_PIN_REGEX.test(pin)) return false;
   const parts = storedHash.split("$");
   if (parts.length !== 3 || parts[0] !== "scrypt") return false;
   const [, salt, expectedHex] = parts;
-  const derived = crypto.scryptSync(pin.join(":"), salt, 32);
+  const derived = crypto.scryptSync(pin, salt, 32);
   const expected = Buffer.from(expectedHex, "hex");
   if (derived.length !== expected.length) return false;
   return crypto.timingSafeEqual(derived, expected);
@@ -74,6 +55,12 @@ export interface SessionPayload {
   role: "parent" | "admin";
   mfaVerified?: boolean;
   activeChildId?: string | null;
+  /**
+   * True when the parent has just verified email OTP.
+   * Set to FALSE the moment a child unlocks their profile, so a child CANNOT
+   * enter /parent, export data, or create/delete profiles without parent re-auth!
+   */
+  parentGateUnlocked: boolean;
   reauthenticatedAt: number;
   exp: number;
 }
@@ -116,6 +103,10 @@ export function verifySessionToken(
     ) as SessionPayload;
     if (typeof parsed.exp !== "number" || parsed.exp <= now) return null;
     if (!parsed.parentId || !parsed.email) return null;
+    // Backwards-compatible default for pre-gate cookies: unlocked only when no child is active
+    if (typeof parsed.parentGateUnlocked !== "boolean") {
+      parsed.parentGateUnlocked = !parsed.activeChildId;
+    }
     return parsed;
   } catch {
     return null;
@@ -131,7 +122,6 @@ export async function verifyCaptchaToken(token: string): Promise<boolean> {
   if (!token || token.trim().length === 0) return false;
   const secret = process.env.TURNSTILE_SECRET_KEY;
   if (!secret) {
-    // Local dev/test mode without external Turnstile key
     return token === "pylo-human-verified";
   }
   try {

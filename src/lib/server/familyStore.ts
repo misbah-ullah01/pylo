@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { LESSONS_BY_ID, isLessonUnlocked } from "@/data/curriculum";
 import {
   OTP_EXPIRY_MS,
   OTP_MAX_PER_WINDOW,
@@ -8,14 +9,17 @@ import {
   PIN_MAX_FAILED_ATTEMPTS,
   PRIVACY_NOTICE_VERSION,
   generateSixDigitOtp,
-  hashPicturePin,
-  verifyPicturePin,
+  hashChildPin,
+  verifyChildPinHash,
 } from "./security";
 
 export interface ParentRecord {
   id: string;
   email: string;
   role: "parent" | "admin";
+  parentPinHash?: string | null;
+  parentPinFailedAttempts?: number;
+  parentPinLockedUntil?: number | null;
   createdAt: string;
 }
 
@@ -88,6 +92,25 @@ interface OtpChallenge {
   attempts: number;
 }
 
+function getLocalDateInTimezone(timezone: string, now = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(now);
+  } catch {
+    return now.toISOString().slice(0, 10);
+  }
+}
+
+function daysBetweenIso(prevIso: string, currIso: string): number {
+  const a = Date.parse(`${prevIso}T00:00:00Z`);
+  const b = Date.parse(`${currIso}T00:00:00Z`);
+  return Math.round((b - a) / (24 * 60 * 60 * 1000));
+}
+
 export class FamilySecurityStore {
   private parents = new Map<string, ParentRecord>();
   private parentByEmail = new Map<string, string>();
@@ -95,62 +118,13 @@ export class FamilySecurityStore {
   private consents = new Map<string, ConsentRecord>();
   private progress = new Map<string, ProgressRecord>(); // `${childId}:${exerciseId}`
   private streaks = new Map<string, StreakRecord>();
-  private rewards = new Map<string, { childId: string; rewardId: string; earnedAt: string }>();
+  private rewards = new Map<
+    string,
+    { childId: string; rewardId: string; earnedAt: string }
+  >();
   private auditLogs: AuditLogEntry[] = [];
   private otpChallenges = new Map<string, OtpChallenge>();
-  private otpSendTimestamps = new Map<string, number[]>(); // keyed by email or ip
-
-  constructor() {
-    this.seedDemoFamily();
-  }
-
-  private seedDemoFamily() {
-    const parentId = "demo-parent-001";
-    const email = "parent@pylo.local";
-    this.parents.set(parentId, {
-      id: parentId,
-      email,
-      role: "parent",
-      createdAt: new Date().toISOString(),
-    });
-    this.parentByEmail.set(email, parentId);
-    this.consents.set("demo-consent-001", {
-      id: "demo-consent-001",
-      parentId,
-      childId: null,
-      noticeVersion: PRIVACY_NOTICE_VERSION,
-      method: "email-otp-checkbox",
-      givenAt: new Date().toISOString(),
-      withdrawnAt: null,
-    });
-
-    const aminaId = "demo-child-amina";
-    this.children.set(aminaId, {
-      id: aminaId,
-      parentId,
-      nickname: "Amina",
-      avatar: "snow-leopard",
-      grade: 5,
-      pinHash: hashPicturePin(["cat", "star", "mango", "robot"]),
-      pinFailedAttempts: 0,
-      pinLockedUntil: null,
-      timezone: "Asia/Karachi",
-      createdAt: new Date().toISOString(),
-    });
-    this.streaks.set(aminaId, {
-      childId: aminaId,
-      current: 4,
-      longest: 6,
-      lastActiveDate: new Date().toISOString().slice(0, 10),
-      freezes: 1,
-    });
-    this.progress.set(`${aminaId}:w01-l01`, {
-      childId: aminaId,
-      exerciseId: "w01-l01",
-      stars: 3,
-      completedAt: new Date().toISOString(),
-    });
-  }
+  private otpSendTimestamps = new Map<string, number[]>();
 
   private logAudit(
     actorId: string | null,
@@ -159,7 +133,6 @@ export class FamilySecurityStore {
     targetType: string,
     targetId: string | null,
   ) {
-    // Strictly NO PII (no emails, nicknames, or source code)
     this.auditLogs.push({
       id: this.auditLogs.length + 1,
       actorId,
@@ -234,12 +207,18 @@ export class FamilySecurityStore {
     }
     if (challenge.expiresAt <= now) {
       this.otpChallenges.delete(email);
-      return { ok: false, error: "That 6-digit code has expired. Please request a new one." };
+      return {
+        ok: false,
+        error: "That 6-digit code has expired. Please request a new one.",
+      };
     }
     challenge.attempts += 1;
     if (challenge.attempts > 5) {
       this.otpChallenges.delete(email);
-      return { ok: false, error: "Too many wrong attempts. Please request a new code." };
+      return {
+        ok: false,
+        error: "Too many wrong attempts. Please request a new code.",
+      };
     }
     if (challenge.code !== token.trim()) {
       return { ok: false, error: "Invalid or expired 6-digit code." };
@@ -266,11 +245,72 @@ export class FamilySecurityStore {
       id,
       email,
       role: adminEmails.includes(email) ? "admin" : "parent",
+      parentPinHash: null,
+      parentPinFailedAttempts: 0,
+      parentPinLockedUntil: null,
       createdAt: new Date().toISOString(),
     };
     this.parents.set(id, record);
     this.parentByEmail.set(email, id);
     return record;
+  }
+
+  hasParentPin(parentId: string): boolean {
+    const parent = this.parents.get(parentId);
+    return Boolean(parent?.parentPinHash);
+  }
+
+  setParentPin(parentId: string, pin: string): boolean {
+    const parent = this.parents.get(parentId);
+    if (!parent) return false;
+    parent.parentPinHash = hashChildPin(pin);
+    parent.parentPinFailedAttempts = 0;
+    parent.parentPinLockedUntil = null;
+    this.logAudit(parentId, parent.role, "parent_pin_set", "parent", parentId);
+    return true;
+  }
+
+  verifyParentPin(
+    parentId: string,
+    pin: string,
+    now = Date.now(),
+  ): { ok: true } | { ok: false; status: number; error: string } {
+    const parent = this.parents.get(parentId);
+    if (!parent || !parent.parentPinHash) {
+      return {
+        ok: false,
+        status: 400,
+        error: "No Parent PIN set yet. Use a 6-digit email code to unlock.",
+      };
+    }
+    if (parent.parentPinLockedUntil && parent.parentPinLockedUntil > now) {
+      const mins = Math.ceil((parent.parentPinLockedUntil - now) / 60000);
+      return {
+        ok: false,
+        status: 423,
+        error: `Parent PIN locked for ${mins} minute(s). You can still unlock with email code.`,
+      };
+    }
+    if (!verifyChildPinHash(pin, parent.parentPinHash)) {
+      parent.parentPinFailedAttempts = (parent.parentPinFailedAttempts ?? 0) + 1;
+      if (parent.parentPinFailedAttempts >= PIN_MAX_FAILED_ATTEMPTS) {
+        parent.parentPinLockedUntil = now + PIN_LOCKOUT_MS;
+        return {
+          ok: false,
+          status: 423,
+          error: "Too many wrong Parent PIN tries. Locked for 15 minutes.",
+        };
+      }
+      const rem = PIN_MAX_FAILED_ATTEMPTS - parent.parentPinFailedAttempts;
+      return {
+        ok: false,
+        status: 401,
+        error: `Wrong Parent PIN. ${rem} ${rem === 1 ? "try" : "tries"} left.`,
+      };
+    }
+    parent.parentPinFailedAttempts = 0;
+    parent.parentPinLockedUntil = null;
+    return { ok: true };
   }
 
   hasActiveConsent(parentId: string): boolean {
@@ -316,7 +356,6 @@ export class FamilySecurityStore {
     }
     const streak = this.streaks.get(child.id);
     const isLocked = Boolean(child.pinLockedUntil && child.pinLockedUntil > now);
-    // Notice: pinHash is NEVER included in public payloads!
     return {
       id: child.id,
       nickname: child.nickname,
@@ -328,11 +367,14 @@ export class FamilySecurityStore {
       starsEarned,
       lessonsCompleted,
       streakDays: streak?.current ?? 0,
-      freezesLeft: streak?.freezes ?? 1,
+      freezesLeft: streak?.freezes ?? 0,
     };
   }
 
-  listChildrenForParent(parentId: string, now = Date.now()): PublicChildProfile[] {
+  listChildrenForParent(
+    parentId: string,
+    now = Date.now(),
+  ): PublicChildProfile[] {
     const out: PublicChildProfile[] = [];
     for (const child of this.children.values()) {
       if (child.parentId === parentId) {
@@ -348,15 +390,18 @@ export class FamilySecurityStore {
       nickname: string;
       avatar: string;
       grade: number;
-      pin: string[];
+      pin: string;
       timezone?: string;
     },
-  ): { ok: true; child: PublicChildProfile } | { ok: false; status: number; error: string } {
+  ):
+    | { ok: true; child: PublicChildProfile }
+    | { ok: false; status: number; error: string } {
     if (!this.hasActiveConsent(parentId)) {
       return {
         ok: false,
         status: 403,
-        error: "Verifiable parental consent is required before adding a child profile.",
+        error:
+          "Verifiable parental consent is required before adding a child profile.",
       };
     }
 
@@ -376,19 +421,20 @@ export class FamilySecurityStore {
       nickname: input.nickname.trim(),
       avatar: input.avatar,
       grade: input.grade,
-      pinHash: hashPicturePin(input.pin),
+      pinHash: hashChildPin(input.pin),
       pinFailedAttempts: 0,
       pinLockedUntil: null,
       timezone: input.timezone || "Asia/Karachi",
       createdAt: new Date().toISOString(),
     };
     this.children.set(id, record);
+    // Fresh child starts at 0 streak, 0 freezes, 0 stars, 0 completed lessons!
     this.streaks.set(id, {
       childId: id,
       current: 0,
       longest: 0,
       lastActiveDate: null,
-      freezes: 1,
+      freezes: 0,
     });
     this.logAudit(parentId, "parent", "child_created", "child_profile", id);
     return { ok: true, child: this.toPublicChild(record) };
@@ -397,13 +443,12 @@ export class FamilySecurityStore {
   verifyChildPin(
     parentId: string,
     childId: string,
-    pin: string[],
+    pin: string,
     now = Date.now(),
   ):
     | { ok: true; child: PublicChildProfile }
     | { ok: false; status: number; error: string; lockedUntil?: number } {
     const child = this.children.get(childId);
-    // Strict family isolation: never reveal another family's child ID
     if (!child || child.parentId !== parentId) {
       return { ok: false, status: 404, error: "Child profile not found." };
     }
@@ -413,12 +458,12 @@ export class FamilySecurityStore {
       return {
         ok: false,
         status: 423,
-        error: `Too many wrong picture PIN tries. Please wait ${mins} minute(s) or ask a parent.`,
+        error: `Too many wrong PIN tries. Please wait ${mins} minute(s) or ask a parent.`,
         lockedUntil: child.pinLockedUntil,
       };
     }
 
-    const valid = verifyPicturePin(pin, child.pinHash);
+    const valid = verifyChildPinHash(pin, child.pinHash);
     if (!valid) {
       child.pinFailedAttempts += 1;
       if (child.pinFailedAttempts >= PIN_MAX_FAILED_ATTEMPTS) {
@@ -427,7 +472,7 @@ export class FamilySecurityStore {
         return {
           ok: false,
           status: 423,
-          error: "Too many wrong picture PIN tries. Locked for 15 minutes.",
+          error: "Too many wrong PIN tries. Locked for 15 minutes.",
           lockedUntil: child.pinLockedUntil,
         };
       }
@@ -435,7 +480,7 @@ export class FamilySecurityStore {
       return {
         ok: false,
         status: 401,
-        error: `That picture PIN didn't match. ${remaining} ${remaining === 1 ? "try" : "tries"} left.`,
+        error: `That 4-digit PIN didn't match. ${remaining} ${remaining === 1 ? "try" : "tries"} left.`,
       };
     }
 
@@ -444,26 +489,120 @@ export class FamilySecurityStore {
     return { ok: true, child: this.toPublicChild(child, now) };
   }
 
+  getChildLearningState(parentId: string, childId: string) {
+    const child = this.children.get(childId);
+    if (!child || child.parentId !== parentId) return null;
+
+    const completed: Record<string, 1 | 2 | 3> = {};
+    let starsEarned = 0;
+    for (const prog of this.progress.values()) {
+      if (prog.childId === childId && prog.stars > 0) {
+        completed[prog.exerciseId] = prog.stars as 1 | 2 | 3;
+        starsEarned += prog.stars;
+      }
+    }
+    const streak = this.streaks.get(childId) ?? {
+      childId,
+      current: 0,
+      longest: 0,
+      lastActiveDate: null,
+      freezes: 0,
+    };
+
+    return {
+      nickname: child.nickname,
+      avatar: child.avatar,
+      grade: child.grade,
+      isAuthenticatedChild: true,
+      completed,
+      starsEarned,
+      streakDays: streak.current,
+      freezesLeft: streak.freezes,
+      lastActiveDate: streak.lastActiveDate,
+    };
+  }
+
   recordProgress(
     parentId: string,
     childId: string,
-    exerciseId: string,
-    stars: 0 | 1 | 2 | 3,
-  ): { ok: true } | { ok: false; status: number; error: string } {
+    lessonId: string,
+    stars: 1 | 2 | 3,
+    now = new Date(),
+  ):
+    | { ok: true; state: NonNullable<ReturnType<FamilySecurityStore["getChildLearningState"]>> }
+    | { ok: false; status: number; error: string } {
     const child = this.children.get(childId);
     if (!child || child.parentId !== parentId) {
       return { ok: false, status: 404, error: "Child profile not found." };
     }
-    const key = `${childId}:${exerciseId}`;
+    if (!LESSONS_BY_ID[lessonId]) {
+      return { ok: false, status: 400, error: "Unknown lesson ID." };
+    }
+
+    const currState = this.getChildLearningState(parentId, childId)!;
+    // Server-side prerequisite enforcement: cannot jump ahead to locked lessons
+    if (!isLessonUnlocked(lessonId, currState.completed)) {
+      return {
+        ok: false,
+        status: 403,
+        error: "Complete the previous lesson first to unlock this one.",
+      };
+    }
+
+    const key = `${childId}:${lessonId}`;
     const existing = this.progress.get(key);
-    const bestStars = Math.max(existing?.stars ?? 0, stars) as 0 | 1 | 2 | 3;
+    const prevStars = existing?.stars ?? 0;
+    const bestStars = Math.max(prevStars, stars) as 1 | 2 | 3;
+
     this.progress.set(key, {
       childId,
-      exerciseId,
+      exerciseId: lessonId,
       stars: bestStars,
-      completedAt: new Date().toISOString(),
+      completedAt: now.toISOString(),
     });
-    return { ok: true };
+
+    // Update streak & earned streak freezes (server-authoritative)
+    const streak = this.streaks.get(childId) ?? {
+      childId,
+      current: 0,
+      longest: 0,
+      lastActiveDate: null,
+      freezes: 0,
+    };
+    const today = getLocalDateInTimezone(child.timezone, now);
+
+    if (!streak.lastActiveDate) {
+      streak.current = 1;
+    } else {
+      const diff = daysBetweenIso(streak.lastActiveDate, today);
+      if (diff === 1) {
+        streak.current += 1;
+        // Earn +1 Streak Freeze every 3 consecutive days (max 3)
+        if (streak.current % 3 === 0 && streak.freezes < 3) {
+          streak.freezes += 1;
+        }
+      } else if (diff === 2 && streak.freezes > 0) {
+        // Rest day protected by an earned freeze!
+        streak.freezes -= 1;
+        streak.current += 1;
+      } else if (diff > 1) {
+        streak.current = 1;
+      }
+    }
+
+    // Completing a Boss Project for the first time earns +1 Streak Freeze (max 3)
+    if (LESSONS_BY_ID[lessonId].isBoss && prevStars === 0 && streak.freezes < 3) {
+      streak.freezes += 1;
+    }
+
+    streak.longest = Math.max(streak.longest, streak.current);
+    streak.lastActiveDate = today;
+    this.streaks.set(childId, streak);
+
+    return {
+      ok: true,
+      state: this.getChildLearningState(parentId, childId)!,
+    };
   }
 
   exportFamilyData(parentId: string) {
@@ -506,7 +645,6 @@ export class FamilySecurityStore {
       return { ok: false, status: 404, error: "Child profile not found." };
     }
 
-    // Cascading delete across every child-linked table
     this.children.delete(childId);
     this.streaks.delete(childId);
     for (const [k, v] of this.progress.entries()) {
@@ -526,11 +664,6 @@ export class FamilySecurityStore {
     const parent = this.parents.get(parentId);
     if (!parent || parent.role !== "admin") return null;
     return [...this.auditLogs].reverse();
-  }
-
-  // Test-only inspection helper (never exposed via API)
-  _getRawChildForTest(childId: string): ChildProfileRecord | undefined {
-    return this.children.get(childId);
   }
 }
 

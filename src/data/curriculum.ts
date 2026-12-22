@@ -1067,10 +1067,25 @@ export const LESSONS_BY_ID: Record<string, LessonData> = {
   },
 };
 
-export const INITIAL_COMPLETED_LESSONS: Record<string, 1 | 2 | 3> = {
-  "w01-l01": 3,
-  "w01-l02": 3,
-  "w01-l03": 2,
-  "w01-boss": 3,
-  "w02-l01": 3,
-};
+export const LESSON_SEQUENCE: string[] = CURRICULUM_WORLDS.flatMap(
+  (w) => w.lessonIds,
+);
+
+/**
+ * Fresh accounts start with ZERO completed lessons and ZERO stars.
+ * Only w01-l01 is unlocked initially; completing lesson N unlocks lesson N+1.
+ */
+export const INITIAL_COMPLETED_LESSONS: Record<string, 1 | 2 | 3> = {};
+
+export function isLessonUnlocked(
+  lessonId: string,
+  completed: Record<string, number>,
+): boolean {
+  const idx = LESSON_SEQUENCE.indexOf(lessonId);
+  if (idx === -1) return false;
+  if (idx === 0) return true; // First lesson (w01-l01) is always unlocked
+  if ((completed[lessonId] ?? 0) > 0) return true; // Previously solved lessons are always replayable
+  const prevId = LESSON_SEQUENCE[idx - 1];
+  return (completed[prevId] ?? 0) > 0;
+}
+

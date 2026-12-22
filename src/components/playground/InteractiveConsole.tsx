@@ -105,6 +105,7 @@ export function InteractiveConsole({
             </div>
           </div>
           <pre
+            tabIndex={0}
             data-testid="raw-error-output"
             className="p-3 rounded-[var(--radius-sm)] bg-code-bg text-[var(--text-on-code)] font-mono text-xs overflow-x-auto whitespace-pre-wrap"
           >
@@ -116,6 +117,7 @@ export function InteractiveConsole({
       {/* Stdout */}
       <pre
         role="status"
+        tabIndex={0}
         data-testid="console-stdout"
         className="p-3.5 rounded-[var(--radius-sm)] bg-code-bg text-[var(--text-on-code)] font-mono text-xs sm:text-sm min-h-[76px] max-h-[240px] overflow-auto whitespace-pre-wrap"
       >

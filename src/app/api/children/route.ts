@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getFamilyStore } from "@/lib/server/familyStore";
-import { VALID_AVATAR_IDS, VALID_PIN_IDS } from "@/lib/server/security";
+import { FOUR_DIGIT_PIN_REGEX, VALID_AVATAR_IDS } from "@/lib/server/security";
 import { getServerSession } from "@/lib/server/session";
 
 const createChildSchema = z.object({
@@ -13,8 +13,9 @@ const createChildSchema = z.object({
   avatar: z.string().refine((v) => VALID_AVATAR_IDS.has(v), "Invalid avatar."),
   grade: z.number().int().min(4).max(7),
   pin: z
-    .array(z.string().refine((v) => VALID_PIN_IDS.has(v), "Invalid picture."))
-    .length(4, "Choose exactly 4 pictures for the secret PIN."),
+    .string()
+    .trim()
+    .regex(FOUR_DIGIT_PIN_REGEX, "Enter a 4-digit PIN (e.g. 1234)."),
   timezone: z.string().trim().min(1).max(64).optional(),
 });
 
@@ -31,6 +32,7 @@ export async function GET() {
   return NextResponse.json({
     children,
     hasConsent: store.hasActiveConsent(session.parentId),
+    parentGateUnlocked: Boolean(session.parentGateUnlocked),
   });
 }
 
@@ -42,12 +44,24 @@ export async function POST(req: NextRequest) {
       { status: 401 },
     );
   }
+  if (!session.parentGateUnlocked) {
+    return NextResponse.json(
+      {
+        code: "PARENT_REAUTH_REQUIRED",
+        error: "Parent re-authentication is required to add a child profile.",
+      },
+      { status: 403 },
+    );
+  }
 
   const body = await req.json().catch(() => null);
   const parsed = createChildSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid child profile data." },
+      {
+        error:
+          parsed.error.issues[0]?.message ?? "Invalid child profile data.",
+      },
       { status: 400 },
     );
   }

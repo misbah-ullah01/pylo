@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ShieldCheck, Sparkles, UserPlus } from "lucide-react";
+import { ArrowRight, ShieldCheck, Sparkles, UserPlus, Users } from "lucide-react";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -15,13 +15,31 @@ import { RobotMazeGame } from "@/components/lesson/RobotMazeGame";
 export default function HomePage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("path");
+  const [signedInMode, setSignedInMode] = useState<"none" | "parent" | "child">(
+    "none",
+  );
+
+  useEffect(() => {
+    fetch("/api/auth/session")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data?.authenticated) {
+          setSignedInMode("none");
+        } else if (data.activeChild && !data.parentGateUnlocked) {
+          setSignedInMode("child");
+        } else {
+          setSignedInMode("parent");
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   return (
     <div className="min-h-screen text-ink">
       <AppHeader />
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-10">
-        {/* Live Visitor Hero */}
+        {/* Live Session-Aware Hero */}
         <Card
           tone="gold"
           className="flex flex-col md:flex-row items-center gap-6"
@@ -41,20 +59,42 @@ export default function HomePage() {
               machines work — built for kids with zero coding experience.
             </p>
             <div className="flex flex-wrap justify-center md:justify-start gap-3 pt-1">
-              <Link
-                href="/signup"
-                className="inline-flex items-center justify-center gap-2 min-h-[54px] px-7 py-3 rounded-[var(--radius-lg)] bg-primary text-primary-fg font-display font-extrabold text-lg border-[2.5px] border-outline storybook-btn animate-pulse-ring"
-              >
-                <UserPlus className="w-5 h-5" aria-hidden="true" />
-                Parent Sign-Up (Free)
-              </Link>
-              <Link
-                href="/map"
-                className="inline-flex items-center justify-center gap-2 min-h-[54px] px-6 py-3 rounded-[var(--radius-lg)] bg-surface text-ink font-display font-extrabold text-lg border-[2.5px] border-outline storybook-btn"
-              >
-                Explore Adventure Map
-                <ArrowRight className="w-5 h-5" aria-hidden="true" />
-              </Link>
+              {signedInMode === "none" ? (
+                <Link
+                  href="/signup"
+                  className="inline-flex items-center justify-center gap-2 min-h-[54px] px-7 py-3 rounded-[var(--radius-lg)] bg-primary text-primary-fg font-display font-extrabold text-lg border-[2.5px] border-outline storybook-btn animate-pulse-ring"
+                >
+                  <UserPlus className="w-5 h-5" aria-hidden="true" />
+                  Parent Sign-Up (Free)
+                </Link>
+              ) : signedInMode === "parent" ? (
+                <Link
+                  href="/profiles"
+                  className="inline-flex items-center justify-center gap-2 min-h-[54px] px-7 py-3 rounded-[var(--radius-lg)] bg-primary text-primary-fg font-display font-extrabold text-lg border-[2.5px] border-outline storybook-btn animate-pulse-ring"
+                >
+                  <Users className="w-5 h-5" aria-hidden="true" />
+                  Choose Child Profile
+                </Link>
+              ) : (
+                <Link
+                  href="/map"
+                  className="inline-flex items-center justify-center gap-2 min-h-[54px] px-7 py-3 rounded-[var(--radius-lg)] bg-primary text-primary-fg font-display font-extrabold text-lg border-[2.5px] border-outline storybook-btn animate-pulse-ring"
+                >
+                  Continue Adventure
+                  <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                </Link>
+              )}
+
+              {signedInMode !== "child" && (
+                <Link
+                  href="/map"
+                  className="inline-flex items-center justify-center gap-2 min-h-[54px] px-6 py-3 rounded-[var(--radius-lg)] bg-surface text-ink font-display font-extrabold text-lg border-[2.5px] border-outline storybook-btn"
+                >
+                  Explore Adventure Map
+                  <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                </Link>
+              )}
+
               <Button variant="secondary" onClick={() => setDialogOpen(true)}>
                 Preview Dialog
               </Button>
@@ -62,7 +102,7 @@ export default function HomePage() {
           </div>
         </Card>
 
-        {/* Live Try-a-Puzzle Demo (Brief §C: "/" must contain try-a-puzzle demo) */}
+        {/* Live Try-a-Puzzle Demo */}
         <section aria-labelledby="demo-heading" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2
@@ -78,7 +118,7 @@ export default function HomePage() {
           <RobotMazeGame />
         </section>
 
-        {/* Interactive Learning Path & Safety Promise */}
+        {/* Interactive Learning Path */}
         <section aria-labelledby="how-heading" className="space-y-4">
           <h2 id="how-heading" className="text-2xl font-display font-extrabold">
             How Pylo Teaches Kids Step by Step
@@ -160,7 +200,10 @@ export default function HomePage() {
         </section>
 
         {/* Parent Safety Promise */}
-        <Card tone="info" className="flex flex-col sm:flex-row items-center justify-between gap-4">
+        <Card
+          tone="info"
+          className="flex flex-col sm:flex-row items-center justify-between gap-4"
+        >
           <div className="flex items-start gap-3.5">
             <ShieldCheck
               className="w-8 h-8 text-primary shrink-0 mt-0.5"
@@ -172,8 +215,8 @@ export default function HomePage() {
               </h2>
               <p className="text-sm font-semibold mt-0.5">
                 Parent owns the account (6-digit email OTP + consent). Children
-                have only a nickname, preset avatar, and 4-picture PIN. No ads,
-                no chat, no trackers, and instant data export or deletion.
+                have only a nickname, custom avatar, and 4-digit PIN. Parent
+                Dashboard is locked behind parent re-authentication.
               </p>
             </div>
           </div>
@@ -196,7 +239,7 @@ export default function HomePage() {
           <PipMascot expression="cheering" size={80} />
           <p className="text-base font-semibold">
             Parents sign up with a 6-digit email code, give consent, and set a
-            fun 4-picture PIN for each child!
+            4-digit PIN for each child!
           </p>
         </div>
         <div className="mt-6 flex justify-end gap-3">
@@ -204,10 +247,10 @@ export default function HomePage() {
             Close
           </Button>
           <Link
-            href="/signup"
+            href={signedInMode === "none" ? "/signup" : "/map"}
             className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[var(--radius-md)] bg-primary text-primary-fg font-display font-extrabold border-2 border-outline storybook-btn"
           >
-            Parent Sign-Up
+            {signedInMode === "none" ? "Parent Sign-Up" : "Open Adventure Map"}
           </Link>
         </div>
       </Dialog>

@@ -7,7 +7,9 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  GraduationCap,
   Lightbulb,
+  Lock,
   Play,
   RotateCcw,
   Sparkles,
@@ -23,7 +25,7 @@ import { RobotMazeGame } from "@/components/lesson/RobotMazeGame";
 import { CodeEditor } from "@/components/playground/CodeEditor";
 import { InteractiveConsole } from "@/components/playground/InteractiveConsole";
 import { TurtleCanvas } from "@/components/playground/TurtleCanvas";
-import type { LessonData } from "@/data/curriculum";
+import { isLessonUnlocked, type LessonData } from "@/data/curriculum";
 import {
   clearDraft,
   loadDraft,
@@ -31,7 +33,12 @@ import {
   saveDraft,
 } from "@/lib/playground/draftStorage";
 import { usePyodideRunner } from "@/lib/playground/usePyodideRunner";
-import { loadProgress, saveLessonStars } from "@/lib/progress/localProgress";
+import {
+  createEmptyLearningState,
+  loadLocalLearningState,
+  saveLocalLessonCompletion,
+  type ChildLearningState,
+} from "@/lib/progress/localProgress";
 
 interface LessonPlayerProps {
   lesson: LessonData;
@@ -46,7 +53,7 @@ interface StageDef {
 
 export function LessonPlayer({ lesson }: LessonPlayerProps) {
   const stages = useMemo<StageDef[]>(() => {
-    const list: StageDef[] = [{ kind: "story", label: "Story & Idea" }];
+    const list: StageDef[] = [{ kind: "story", label: "Story & Theory" }];
     if (lesson.maze) list.push({ kind: "maze", label: "Robot Game" });
     list.push({ kind: "predict", label: "Predict" });
     if (lesson.pythonTask) list.push({ kind: "python", label: "Try Python" });
@@ -54,13 +61,17 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
     return list.map((s, idx) => ({ ...s, label: `${idx + 1}. ${s.label}` }));
   }, [lesson]);
 
+  const [learning, setLearning] = useState<ChildLearningState>(
+    createEmptyLearningState,
+  );
+  const [progressLoaded, setProgressLoaded] = useState(false);
+
   const [stageIdx, setStageIdx] = useState(0);
   const [mazeSolved, setMazeSolved] = useState(false);
   const [predictChoice, setPredictChoice] = useState<number | null>(null);
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
   const [code, setCode] = useState(lesson.pythonTask?.starter ?? "");
   const [hintIndex, setHintIndex] = useState(0);
-  const [savedStars, setSavedStars] = useState<0 | 1 | 2 | 3>(0);
 
   const needsPython = Boolean(lesson.pythonTask);
   const { state: runner, runCode, checkCode, stop, submitInput, clearOutput } =
@@ -69,14 +80,12 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
   const draftScope = `lesson:${lesson.id}`;
 
   useEffect(() => {
+    let active = true;
     setStageIdx(0);
     setMazeSolved(false);
     setPredictChoice(null);
     setQuizAnswers({});
     setHintIndex(0);
-
-    const progress = loadProgress();
-    setSavedStars(progress[lesson.id] ?? 0);
 
     if (lesson.pythonTask) {
       pruneExpiredDrafts();
@@ -85,12 +94,36 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
     } else {
       setCode("");
     }
+
+    fetch("/api/progress")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active) return;
+        if (data?.authenticatedChild && data.state) {
+          setLearning(data.state);
+        } else {
+          setLearning(loadLocalLearningState());
+        }
+        setProgressLoaded(true);
+      })
+      .catch(() => {
+        if (active) {
+          setLearning(loadLocalLearningState());
+          setProgressLoaded(true);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
   }, [lesson, draftScope]);
 
   const handleCodeChange = (next: string) => {
     setCode(next);
     saveDraft(draftScope, next);
   };
+
+  const savedStars = (learning.completed[lesson.id] ?? 0) as 0 | 1 | 2 | 3;
 
   const quizCorrectCount = lesson.recall.filter(
     (item, idx) => quizAnswers[idx] === item.answer,
@@ -99,28 +132,54 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
     Object.keys(quizAnswers).length === lesson.recall.length &&
     quizCorrectCount === lesson.recall.length;
 
-  // Compute live stars and persist when the child completes the core activity or quiz
+  const activityDone =
+    (lesson.maze ? mazeSolved : true) &&
+    (lesson.pythonTask ? runner.allPassed : true);
+
   const computedStars: 0 | 1 | 2 | 3 = (() => {
     let s = savedStars;
-    const activityDone =
-      (lesson.maze ? mazeSolved : true) &&
-      (lesson.pythonTask ? runner.allPassed : true);
     if (activityDone && quizComplete) {
       s = Math.max(s, 3) as 0 | 1 | 2 | 3;
-    } else if (activityDone || quizComplete) {
+    } else if (activityDone) {
       s = Math.max(s, 2) as 0 | 1 | 2 | 3;
-    } else if (predictChoice === lesson.predict.correctIndex) {
+    } else if (quizComplete) {
       s = Math.max(s, 1) as 0 | 1 | 2 | 3;
     }
     return s;
   })();
 
+  // Persist newly earned stars & unlock next lesson on server (or local visitor storage)
   useEffect(() => {
-    if (computedStars > savedStars && computedStars >= 1) {
-      saveLessonStars(lesson.id, computedStars as 1 | 2 | 3);
-      setSavedStars(computedStars);
+    if (!progressLoaded || computedStars <= savedStars || computedStars < 1) {
+      return;
     }
-  }, [computedStars, savedStars, lesson.id]);
+    const starsToSave = computedStars as 1 | 2 | 3;
+
+    if (learning.isAuthenticatedChild) {
+      fetch("/api/progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lessonId: lesson.id, stars: starsToSave }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.state) setLearning(data.state);
+        })
+        .catch(() => {});
+    } else {
+      const updated = saveLocalLessonCompletion(lesson.id, starsToSave);
+      setLearning(updated);
+    }
+  }, [
+    computedStars,
+    savedStars,
+    lesson.id,
+    learning.isAuthenticatedChild,
+    progressLoaded,
+  ]);
+
+  const unlocked =
+    !progressLoaded || isLessonUnlocked(lesson.id, learning.completed);
 
   const currentStage = stages[stageIdx] ?? stages[0];
   const isBusy =
@@ -146,6 +205,42 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
 
   const goPrev = () => setStageIdx((i) => Math.max(0, i - 1));
   const goNext = () => setStageIdx((i) => Math.min(stages.length - 1, i + 1));
+
+  if (!unlocked) {
+    return (
+      <div className="min-h-screen text-ink">
+        <AppHeader />
+        <main className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
+          <Card tone="gold" className="text-center space-y-4">
+            <div className="flex justify-center">
+              <PipMascot expression="encouraging" size={104} animate />
+            </div>
+            <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-gold-text">
+              <Lock className="w-4 h-4" aria-hidden="true" />
+              Lesson Locked
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-display font-extrabold">
+              Finish the Previous Stop First!
+            </h1>
+            <p className="text-sm sm:text-base font-semibold">
+              Pylo builds your skills step by step so nothing feels too hard.
+              Complete the earlier lesson on the Adventure Map to unlock{" "}
+              <strong>{lesson.title}</strong>!
+            </p>
+            <div className="pt-2">
+              <Link
+                href="/map"
+                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-[var(--radius-md)] bg-primary text-primary-fg font-display font-extrabold border-[2.5px] border-outline storybook-btn"
+              >
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                Back to Adventure Map
+              </Link>
+            </div>
+          </Card>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen text-ink">
@@ -247,28 +342,52 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
               </div>
             </Card>
 
-            <Card tone="info" className="flex items-start gap-3.5">
-              <span
-                aria-hidden="true"
-                className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-surface border-2 border-outline shrink-0"
-              >
-                <BookOpen className="w-5 h-5 text-primary" />
-              </span>
-              <div>
-                <h3 className="text-lg font-display font-extrabold">
-                  {lesson.story.analogyTitle}
-                </h3>
-                <p className="text-sm sm:text-base font-semibold mt-0.5">
-                  {lesson.story.analogyText}
-                </p>
-              </div>
-            </Card>
+            {/* Real-life Analogy + Mini Theory Guide */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Card tone="info" className="flex items-start gap-3.5">
+                <span
+                  aria-hidden="true"
+                  className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-surface border-2 border-outline shrink-0"
+                >
+                  <BookOpen className="w-5 h-5 text-primary" />
+                </span>
+                <div>
+                  <h3 className="text-lg font-display font-extrabold">
+                    {lesson.story.analogyTitle}
+                  </h3>
+                  <p className="text-sm font-semibold mt-1 leading-relaxed">
+                    {lesson.story.analogyText}
+                  </p>
+                </div>
+              </Card>
+
+              <Card tone="alt" className="flex items-start gap-3.5">
+                <span
+                  aria-hidden="true"
+                  className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-surface border-2 border-outline shrink-0"
+                >
+                  <GraduationCap className="w-5 h-5 text-warm" />
+                </span>
+                <div>
+                  <h3 className="text-lg font-display font-extrabold">
+                    How Computers Think (Mini Theory)
+                  </h3>
+                  <p className="text-sm font-semibold mt-1 leading-relaxed">
+                    Computers follow exact rules: they read one instruction at a
+                    time, never skip ahead, and tell you with an error whenever
+                    an instruction is unclear. Understanding{" "}
+                    <strong>why</strong> each step works makes every future
+                    lesson easier!
+                  </p>
+                </div>
+              </Card>
+            </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {lesson.concepts.map((card, i) => (
                 <Card
                   key={card.title}
-                  tone={i === 0 ? "default" : i === 1 ? "alt" : "default"}
+                  tone={i === 1 ? "alt" : "default"}
                   interactive
                   className="space-y-2"
                 >
@@ -278,7 +397,9 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
                   <h3 className="text-lg font-display font-extrabold">
                     {card.title}
                   </h3>
-                  <p className="text-sm font-semibold">{card.body}</p>
+                  <p className="text-sm font-semibold leading-relaxed">
+                    {card.body}
+                  </p>
                 </Card>
               ))}
             </div>
@@ -350,7 +471,9 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
                     >
                       <p
                         className={`${
-                          opt.isCode ? "font-mono text-base" : "text-sm sm:text-base"
+                          opt.isCode
+                            ? "font-mono text-base"
+                            : "text-sm sm:text-base"
                         } font-extrabold`}
                       >
                         {opt.label}
@@ -591,6 +714,8 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
                 </h2>
                 <p className="text-sm font-semibold">
                   Score: {quizCorrectCount} / {lesson.recall.length} correct!
+                  {computedStars > 0 &&
+                    ` • Saved ${computedStars} star${computedStars === 1 ? "" : "s"}!`}
                 </p>
               </div>
             </Card>
@@ -647,7 +772,7 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
                 >
                   Adventure Map
                 </Link>
-                {lesson.nextLessonId && (
+                {lesson.nextLessonId && computedStars > 0 && (
                   <Link
                     href={`/lesson/${lesson.nextLessonId}`}
                     className="inline-flex items-center justify-center gap-2 min-h-[52px] px-6 rounded-[var(--radius-lg)] bg-primary text-primary-fg font-display font-extrabold border-[2.5px] border-outline storybook-btn"

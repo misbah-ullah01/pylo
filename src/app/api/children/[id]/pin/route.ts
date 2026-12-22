@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getFamilyStore } from "@/lib/server/familyStore";
-import { VALID_PIN_IDS } from "@/lib/server/security";
+import { FOUR_DIGIT_PIN_REGEX } from "@/lib/server/security";
 import { attachSessionCookie, getServerSession } from "@/lib/server/session";
 
 const pinSchema = z.object({
   pin: z
-    .array(z.string().refine((v) => VALID_PIN_IDS.has(v), "Invalid picture."))
-    .length(4, "Tap 4 pictures."),
+    .string()
+    .trim()
+    .regex(FOUR_DIGIT_PIN_REGEX, "Enter your 4-digit PIN."),
 });
 
 export async function POST(
@@ -27,7 +28,7 @@ export async function POST(
   const parsed = pinSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid picture PIN." },
+      { error: parsed.error.issues[0]?.message ?? "Invalid 4-digit PIN." },
       { status: 400 },
     );
   }
@@ -41,10 +42,12 @@ export async function POST(
     );
   }
 
+  // Entering Child Mode locks the Parent Gate so the child cannot enter /parent!
   const res = NextResponse.json({ ok: true, child: result.child });
   attachSessionCookie(res, {
     ...session,
     activeChildId: result.child.id,
+    parentGateUnlocked: false,
   });
   return res;
 }

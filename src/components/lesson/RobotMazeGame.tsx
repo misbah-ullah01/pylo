@@ -1,7 +1,16 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowUp, Flag, Lightbulb, Play, RotateCcw, RotateCw, Trash2 } from "lucide-react";
+import {
+  ArrowUp,
+  Flag,
+  Lightbulb,
+  Mountain,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import type { Direction, MazeConfig, RobotCmd } from "@/data/curriculum";
@@ -217,16 +226,25 @@ export function RobotMazeGame({
                         style={{
                           transform: `rotate(${DIR_ROTATION[robot.dir]}deg)`,
                         }}
-                        className="inline-block transition-transform duration-200"
+                        className="inline-flex items-center justify-center transition-transform duration-200"
                       >
-                        ➤
+                        <svg
+                          width="22"
+                          height="22"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                          aria-hidden="true"
+                        >
+                          <path d="M4 4.5 L21 12 L4 19.5 L8 12 Z" />
+                        </svg>
                       </span>
                     ) : isGoal ? (
                       <Flag className="w-5 h-5" aria-label="Goal flag" />
                     ) : isRock ? (
-                      <span role="img" aria-label="Rock obstacle">
-                        🪨
-                      </span>
+                      <Mountain
+                        className="w-5 h-5 text-ink-muted"
+                        aria-label="Rock obstacle"
+                      />
                     ) : null}
                   </div>
                 );

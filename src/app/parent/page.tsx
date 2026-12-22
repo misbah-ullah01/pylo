@@ -6,6 +6,7 @@ import {
   BookOpen,
   Download,
   Flame,
+  Lock,
   LogOut,
   ShieldCheck,
   Star,
@@ -14,6 +15,7 @@ import {
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ChildAvatar } from "@/components/ui/ChildAvatar";
 import { Dialog } from "@/components/ui/Dialog";
 import { ProgressStars } from "@/components/ui/ProgressStars";
 import { sampleParentChildren } from "@/data/sampleData";
@@ -21,6 +23,7 @@ import { sampleParentChildren } from "@/data/sampleData";
 interface LiveChild {
   id: string;
   nickname: string;
+  avatar: string;
   grade: number;
   starsEarned: number;
   lessonsCompleted: number;
@@ -28,8 +31,18 @@ interface LiveChild {
   freezesLeft: number;
 }
 
+interface SessionInfo {
+  authenticated: boolean;
+  email?: string;
+  parentGateUnlocked: boolean;
+  hasParentPin?: boolean;
+}
+
 export default function ParentDashboardPage() {
-  const [isLiveSession, setIsLiveSession] = useState(false);
+  const [session, setSession] = useState<SessionInfo>({
+    authenticated: false,
+    parentGateUnlocked: false,
+  });
   const [liveChildren, setLiveChildren] = useState<LiveChild[]>([]);
   const [selectedChildId, setSelectedChildId] = useState(
     sampleParentChildren[0].id,
@@ -37,50 +50,270 @@ export default function ParentDashboardPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const loadLiveFamily = async () => {
+  // Parent Re-Auth Gate (blocks children from entering /parent!)
+  const [parentPinInput, setParentPinInput] = useState("");
+  const [reauthOtpSent, setReauthOtpSent] = useState(false);
+  const [reauthPreviewCode, setReauthPreviewCode] = useState<string | null>(
+    null,
+  );
+  const [reauthCode, setReauthCode] = useState("");
+  const [reauthError, setReauthError] = useState<string | null>(null);
+
+  const loadParentState = async () => {
     try {
-      const res = await fetch("/api/children");
-      if (!res.ok) {
-        setIsLiveSession(false);
-        return;
-      }
-      const data = await res.json();
-      setIsLiveSession(true);
-      const list: LiveChild[] = data.children ?? [];
-      setLiveChildren(list);
-      if (list.length > 0) {
-        setSelectedChildId(list[0].id);
+      const sRes = await fetch("/api/auth/session");
+      const sData = await sRes.json();
+      setSession({
+        authenticated: Boolean(sData.authenticated),
+        email: sData.email,
+        parentGateUnlocked: Boolean(sData.parentGateUnlocked),
+        hasParentPin: Boolean(sData.hasParentPin),
+      });
+
+      if (sData.authenticated && sData.parentGateUnlocked) {
+        const cRes = await fetch("/api/children");
+        if (cRes.ok) {
+          const cData = await cRes.json();
+          const list: LiveChild[] = cData.children ?? [];
+          setLiveChildren(list);
+          if (list.length > 0) {
+            setSelectedChildId(list[0].id);
+          }
+        }
       }
     } catch {
-      setIsLiveSession(false);
+      setSession({ authenticated: false, parentGateUnlocked: false });
     }
   };
 
   useEffect(() => {
-    loadLiveFamily();
+    loadParentState();
   }, []);
 
+  const handleVerifyParentPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setReauthError(null);
+    const res = await fetch("/api/auth/parent-pin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "verify", pin: parentPinInput }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setReauthError(data.error || "Wrong Parent PIN.");
+      setParentPinInput("");
+      return;
+    }
+    setParentPinInput("");
+    await loadParentState();
+  };
+
+  const handleRequestReauthOtp = async () => {
+    if (!session.email) return;
+    setReauthError(null);
+    const res = await fetch("/api/auth/request-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: session.email,
+        captchaToken: "pylo-human-verified",
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setReauthError(data.error || "Please wait before requesting a new code.");
+      return;
+    }
+    setReauthOtpSent(true);
+    if (data.localPreviewCode) {
+      setReauthPreviewCode(String(data.localPreviewCode));
+    }
+  };
+
+  const handleVerifyReauth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!session.email) return;
+    setReauthError(null);
+    const res = await fetch("/api/auth/verify-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: session.email, token: reauthCode.trim() }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setReauthError(data.error || "Invalid 6-digit code.");
+      return;
+    }
+    setReauthCode("");
+    setReauthOtpSent(false);
+    setReauthPreviewCode(null);
+    await loadParentState();
+  };
+
+  // CHILD MODE BLOCK: If a family is signed in and a child is active (!parentGateUnlocked),
+  // require parent email OTP re-authentication before showing Parent Dashboard!
+  if (session.authenticated && !session.parentGateUnlocked) {
+    return (
+      <div className="min-h-screen text-ink">
+        <AppHeader />
+        <main className="max-w-lg mx-auto px-4 sm:px-6 py-10">
+          <Card className="space-y-5" data-testid="parent-reauth-gate">
+            <div className="flex items-center gap-3">
+              <span className="w-12 h-12 rounded-2xl bg-gold-bg border-2 border-outline flex items-center justify-center shrink-0">
+                <Lock className="w-6 h-6 text-gold-text" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
+                  Parent Re-Authentication Required
+                </p>
+                <h1 className="text-2xl font-display font-extrabold">
+                  Parent Area Is Locked
+                </h1>
+              </div>
+            </div>
+
+            <p className="text-sm font-semibold text-ink-muted">
+              To keep parent controls safe while a child is playing, enter your
+              4-digit Parent PIN or verify with a 6-digit email code.
+            </p>
+
+            {session.hasParentPin && (
+              <form
+                onSubmit={handleVerifyParentPin}
+                className="space-y-3 pb-4 border-b-2 border-outline-subtle"
+              >
+                <label
+                  htmlFor="unlock-parent-pin"
+                  className="block text-sm font-extrabold"
+                >
+                  Unlock with 4-Digit Parent PIN
+                </label>
+                <div className="flex flex-wrap gap-2.5">
+                  <input
+                    id="unlock-parent-pin"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    required
+                    value={parentPinInput}
+                    onChange={(e) =>
+                      setParentPinInput(
+                        e.target.value.replace(/\D/g, "").slice(0, 4),
+                      )
+                    }
+                    placeholder="••••"
+                    className="w-40 min-h-[48px] px-4 rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline font-mono font-extrabold text-xl tracking-[0.35em] text-center"
+                  />
+                  <Button type="submit" disabled={parentPinInput.length !== 4}>
+                    Unlock with PIN
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {!reauthOtpSent ? (
+              <div className="flex flex-wrap gap-3">
+                <Button onClick={handleRequestReauthOtp}>
+                  Send 6-Digit Code to Parent Email
+                </Button>
+                <Link
+                  href="/map"
+                  className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-[var(--radius-md)] bg-surface border-2 border-outline storybook-btn font-display font-extrabold text-sm"
+                >
+                  Back to Adventure Map
+                </Link>
+              </div>
+            ) : (
+              <form onSubmit={handleVerifyReauth} className="space-y-3">
+                {reauthPreviewCode && (
+                  <p
+                    data-testid="parent-reauth-preview-code"
+                    className="p-3 rounded-[var(--radius-sm)] bg-gold-bg border-2 border-outline text-xs font-extrabold"
+                  >
+                    Local Preview Code:{" "}
+                    <span className="font-mono text-sm tracking-widest">
+                      {reauthPreviewCode}
+                    </span>
+                  </p>
+                )}
+                <label
+                  htmlFor="reauth-otp"
+                  className="block text-sm font-extrabold"
+                >
+                  Enter 6-Digit Parent Code
+                </label>
+                <input
+                  id="reauth-otp"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={reauthCode}
+                  onChange={(e) =>
+                    setReauthCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                  placeholder="000000"
+                  className="w-full min-h-[48px] px-4 rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline font-mono font-extrabold text-xl tracking-[0.35em] text-center"
+                />
+                <Button type="submit" disabled={reauthCode.length !== 6}>
+                  Unlock Parent Dashboard
+                </Button>
+              </form>
+            )}
+
+            {reauthError && (
+              <p
+                role="alert"
+                className="p-3 rounded-[var(--radius-sm)] bg-danger-bg border-2 border-danger text-xs font-extrabold"
+              >
+                {reauthError}
+              </p>
+            )}
+          </Card>
+        </main>
+      </div>
+    );
+  }
+
+  const isLiveUnlocked = session.authenticated && session.parentGateUnlocked;
+
   const childrenList =
-    isLiveSession && liveChildren.length > 0
+    isLiveUnlocked && liveChildren.length > 0
       ? liveChildren.map((c) => ({
           ...c,
-          currentWorld: "World 1: Robot Village",
+          currentWorld:
+            c.lessonsCompleted === 0
+              ? "Ready for World 1, Lesson 1"
+              : "World 1: Robot Village",
           totalLessons: 10,
-          strengths: [
-            "Giving step-by-step instructions",
-            "Practicing safely in the browser",
-          ],
-          needsPractice: ["Keep practicing 10 minutes a day!"],
-          recentActivity: [
-            {
-              when: "Active account",
-              summary: `${c.nickname}'s progress syncs online via parent account`,
-              stars: (Math.min(3, Math.max(1, c.starsEarned)) as 1 | 2 | 3),
-              hintsUsed: 0,
-            },
-          ],
+          strengths:
+            c.lessonsCompleted === 0
+              ? ["Brand-new profile — no lessons completed yet"]
+              : ["Giving step-by-step instructions", "Practicing safely"],
+          needsPractice:
+            c.lessonsCompleted === 0
+              ? ["Start World 1, Lesson 1 on the Adventure Map!"]
+              : ["Keep practicing 10 minutes a day!"],
+          recentActivity:
+            c.lessonsCompleted === 0
+              ? [
+                  {
+                    when: "Fresh account",
+                    summary: `${c.nickname} hasn't started a lesson yet (0 stars, 0-day streak)`,
+                    stars: 0 as const,
+                    hintsUsed: 0,
+                  },
+                ]
+              : [
+                  {
+                    when: "Synced online",
+                    summary: `${c.nickname} has completed ${c.lessonsCompleted} lesson(s)`,
+                    stars: Math.min(3, Math.max(1, c.starsEarned)) as 1 | 2 | 3,
+                    hintsUsed: 0,
+                  },
+                ],
         }))
-      : sampleParentChildren;
+      : sampleParentChildren.map((c) => ({ ...c, avatar: "snow-leopard" }));
 
   const child =
     childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
@@ -91,15 +324,15 @@ export default function ParentDashboardPage() {
   );
 
   const handleExport = async () => {
-    if (!isLiveSession) {
+    if (!isLiveUnlocked) {
       setNotice(
-        `Sample preview export ready for ${child.nickname}. Sign in as a parent to export your live family JSON.`,
+        "Sample preview mode. Sign in as a parent to export your live family JSON.",
       );
       return;
     }
     const res = await fetch("/api/parent/export");
     if (!res.ok) {
-      setNotice("Could not export family data. Please sign in again.");
+      setNotice("Could not export family data. Please verify parent sign-in.");
       return;
     }
     const data = await res.json();
@@ -117,9 +350,9 @@ export default function ParentDashboardPage() {
 
   const handleDeleteChild = async () => {
     setDeleteDialogOpen(false);
-    if (!isLiveSession) {
+    if (!isLiveUnlocked) {
       setNotice(
-        `Preview mode: sign in as a parent to permanently delete live child profiles.`,
+        "Preview mode: sign in as a parent to permanently delete live child profiles.",
       );
       return;
     }
@@ -131,12 +364,12 @@ export default function ParentDashboardPage() {
     setNotice(
       `Permanently deleted ${child.nickname}'s profile and all associated progress rows.`,
     );
-    await loadLiveFamily();
+    await loadParentState();
   };
 
   const handleSignOut = async () => {
     await fetch("/api/auth/session", { method: "DELETE" });
-    setIsLiveSession(false);
+    setSession({ authenticated: false, parentGateUnlocked: false });
     setLiveChildren([]);
     setNotice("Signed out cleanly.");
   };
@@ -149,8 +382,13 @@ export default function ParentDashboardPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-              <ShieldCheck className="w-4 h-4 text-primary" aria-hidden="true" />
-              Parent Dashboard • {isLiveSession ? "Live Family Session" : "Sample Preview"} • No Ads
+              <ShieldCheck
+                className="w-4 h-4 text-primary"
+                aria-hidden="true"
+              />
+              Parent Dashboard •{" "}
+              {isLiveUnlocked ? "Live Family Session" : "Sample Preview"} • No
+              Ads
             </p>
             <h1 className="text-2xl sm:text-3xl font-display font-extrabold">
               Family Learning Overview
@@ -158,7 +396,7 @@ export default function ParentDashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {!isLiveSession ? (
+            {!isLiveUnlocked ? (
               <Link
                 href="/signup"
                 className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[var(--radius-md)] bg-primary text-primary-fg font-display font-extrabold border-2 border-outline storybook-btn text-sm"
@@ -200,6 +438,7 @@ export default function ParentDashboardPage() {
                   setNotice(null);
                 }}
               >
+                <ChildAvatar avatarId={c.avatar} size={26} />
                 {c.nickname} (Grade {c.grade})
               </Button>
             );
@@ -277,10 +516,12 @@ export default function ParentDashboardPage() {
               </span>
             </div>
             <p className="text-3xl font-display font-extrabold">
-              {child.streakDays} days
+              {child.streakDays} {child.streakDays === 1 ? "day" : "days"}
             </p>
             <p className="text-sm font-semibold text-ink-muted">
-              {child.freezesLeft} rest freeze available
+              {child.freezesLeft}{" "}
+              {child.freezesLeft === 1 ? "freeze" : "freezes"} earned (3-day
+              streak or Boss)
             </p>
           </Card>
         </section>
@@ -312,7 +553,9 @@ export default function ParentDashboardPage() {
 
         {/* Recent Activity */}
         <Card className="space-y-3">
-          <h2 className="text-xl font-display font-extrabold">Recent Activity</h2>
+          <h2 className="text-xl font-display font-extrabold">
+            Recent Activity
+          </h2>
           <ul className="space-y-2.5">
             {child.recentActivity.map((item, idx) => (
               <li

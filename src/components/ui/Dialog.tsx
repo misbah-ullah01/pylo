@@ -21,28 +21,31 @@ export function Dialog({
   const titleId = useId();
   const descId = useId();
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
+  // Only manage initial focus & Escape listener when `open` transitions — never on parent re-renders
   useEffect(() => {
     if (!open) return;
     const prevActive = document.activeElement as HTMLElement | null;
     closeBtnRef.current?.focus();
 
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("keydown", handleKey);
     return () => {
       window.removeEventListener("keydown", handleKey);
       prevActive?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-      onClick={onClose}
+      onClick={() => onCloseRef.current()}
     >
       <div
         role="dialog"
@@ -66,7 +69,7 @@ export function Dialog({
           <button
             ref={closeBtnRef}
             type="button"
-            onClick={onClose}
+            onClick={() => onCloseRef.current()}
             aria-label="Close dialog"
             className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-full bg-surface-alt text-ink border-2 border-outline storybook-btn cursor-pointer shrink-0"
           >

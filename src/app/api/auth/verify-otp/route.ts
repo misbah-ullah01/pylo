@@ -53,6 +53,7 @@ export async function POST(req: NextRequest) {
         role: parent.role,
         mfaVerified: false,
         activeChildId: null,
+        parentGateUnlocked: true,
         reauthenticatedAt: Date.now(),
       });
       return res;
@@ -74,6 +75,7 @@ export async function POST(req: NextRequest) {
       role: verified.parent.role,
       mfaVerified: false,
       activeChildId: null,
+      parentGateUnlocked: true,
       reauthenticatedAt: Date.now(),
     });
     return res;

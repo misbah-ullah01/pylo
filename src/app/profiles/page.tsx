@@ -3,32 +3,13 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Lock, Plus, ShieldCheck, Star } from "lucide-react";
+import { Delete, Lock, Plus, ShieldCheck, Star } from "lucide-react";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { AVATAR_OPTIONS, ChildAvatar } from "@/components/ui/ChildAvatar";
 import { Dialog } from "@/components/ui/Dialog";
 import { PipMascot } from "@/components/ui/PipMascot";
-
-const PIN_SYMBOLS = [
-  { id: "cat", emoji: "🐱", label: "Cat" },
-  { id: "rocket", emoji: "🚀", label: "Rocket" },
-  { id: "mango", emoji: "🥭", label: "Mango" },
-  { id: "cricket", emoji: "🏏", label: "Cricket" },
-  { id: "robot", emoji: "🤖", label: "Robot" },
-  { id: "star", emoji: "🌟", label: "Star" },
-  { id: "turtle", emoji: "🐢", label: "Turtle" },
-  { id: "guitar", emoji: "🎸", label: "Guitar" },
-];
-
-const AVATARS = [
-  { id: "snow-leopard", emoji: "🐆", label: "Snow Leopard" },
-  { id: "markhor", emoji: "🐐", label: "Markhor" },
-  { id: "falcon", emoji: "🦅", label: "Falcon" },
-  { id: "panda", emoji: "🐼", label: "Panda" },
-  { id: "robot", emoji: "🤖", label: "Robo-Pip" },
-  { id: "astronaut", emoji: "🧑‍🚀", label: "Explorer" },
-];
 
 interface ChildSummary {
   id: string;
@@ -40,29 +21,33 @@ interface ChildSummary {
   streakDays: number;
 }
 
+const KEYPAD_DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
 export default function ProfilesPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
   const [hasConsent, setHasConsent] = useState(false);
+  const [parentGateUnlocked, setParentGateUnlocked] = useState(false);
   const [children, setChildren] = useState<ChildSummary[]>([]);
 
-  // Consent state
+  // Consent & Parent PIN onboarding state
   const [isParentBox, setIsParentBox] = useState(false);
   const [agreedPrivacyBox, setAgreedPrivacyBox] = useState(false);
+  const [parentPinSetup, setParentPinSetup] = useState("");
   const [consentError, setConsentError] = useState<string | null>(null);
 
   // Add child modal state
   const [addOpen, setAddOpen] = useState(false);
   const [nickname, setNickname] = useState("");
-  const [avatar, setAvatar] = useState("snow-leopard");
+  const [avatar, setAvatar] = useState<string>("snow-leopard");
   const [grade, setGrade] = useState(5);
-  const [newPin, setNewPin] = useState<string[]>([]);
+  const [newPin, setNewPin] = useState("");
   const [addError, setAddError] = useState<string | null>(null);
 
-  // Unlock child PIN modal state
+  // Unlock child 4-digit PIN modal state
   const [unlockChild, setUnlockChild] = useState<ChildSummary | null>(null);
-  const [enteredPin, setEnteredPin] = useState<string[]>([]);
+  const [enteredPin, setEnteredPin] = useState("");
   const [pinError, setPinError] = useState<string | null>(null);
 
   const loadProfiles = async () => {
@@ -76,6 +61,7 @@ export default function ProfilesPage() {
       const data = await res.json();
       setAuthenticated(true);
       setHasConsent(Boolean(data.hasConsent));
+      setParentGateUnlocked(Boolean(data.parentGateUnlocked));
       setChildren(data.children ?? []);
     } finally {
       setLoading(false);
@@ -93,6 +79,10 @@ export default function ProfilesPage() {
       setConsentError("Please check both boxes to record parental consent.");
       return;
     }
+    if (parentPinSetup && !/^\d{4}$/.test(parentPinSetup)) {
+      setConsentError("Parent PIN must be exactly 4 digits (e.g. 9876).");
+      return;
+    }
     const res = await fetch("/api/consent", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -100,6 +90,7 @@ export default function ProfilesPage() {
         isParentOrGuardian: true,
         agreedToPrivacyNotice: true,
         noticeVersion: "2026-12-v1",
+        ...(parentPinSetup ? { parentPin: parentPinSetup } : {}),
       }),
     });
     const data = await res.json();
@@ -113,8 +104,8 @@ export default function ProfilesPage() {
   const handleCreateChild = async (e: React.FormEvent) => {
     e.preventDefault();
     setAddError(null);
-    if (newPin.length !== 4) {
-      setAddError("Tap 4 pictures to set the secret picture PIN.");
+    if (!/^\d{4}$/.test(newPin)) {
+      setAddError("Enter a 4-digit numeric PIN (e.g. 1234).");
       return;
     }
     const res = await fetch("/api/children", {
@@ -134,34 +125,38 @@ export default function ProfilesPage() {
     }
     setAddOpen(false);
     setNickname("");
-    setNewPin([]);
+    setNewPin("");
     await loadProfiles();
   };
 
-  const handleTapUnlockSymbol = async (symbolId: string) => {
-    if (!unlockChild || enteredPin.length >= 4) return;
+  const submitUnlockPin = async (pinToVerify: string) => {
+    if (!unlockChild || pinToVerify.length !== 4) return;
     setPinError(null);
-    const next = [...enteredPin, symbolId];
-    setEnteredPin(next);
-
-    if (next.length === 4) {
-      const res = await fetch(`/api/children/${unlockChild.id}/pin`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pin: next }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setPinError(data.error || "Wrong picture PIN.");
-        setEnteredPin([]);
-        if (res.status === 423) {
-          await loadProfiles();
-        }
-        return;
+    const res = await fetch(`/api/children/${unlockChild.id}/pin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: pinToVerify }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setPinError(data.error || "Wrong 4-digit PIN.");
+      setEnteredPin("");
+      if (res.status === 423) {
+        await loadProfiles();
       }
-      setUnlockChild(null);
-      setEnteredPin([]);
-      router.push("/map");
+      return;
+    }
+    setUnlockChild(null);
+    setEnteredPin("");
+    router.push("/map");
+  };
+
+  const handleTapDigit = (digit: string) => {
+    if (enteredPin.length >= 4) return;
+    const next = enteredPin + digit;
+    setEnteredPin(next);
+    if (next.length === 4) {
+      void submitUnlockPin(next);
     }
   };
 
@@ -175,7 +170,10 @@ export default function ProfilesPage() {
             Loading family profiles…
           </Card>
         ) : !authenticated ? (
-          <Card tone="gold" className="flex flex-col sm:flex-row items-center gap-6">
+          <Card
+            tone="gold"
+            className="flex flex-col sm:flex-row items-center gap-6"
+          >
             <PipMascot expression="happy" size={100} animate />
             <div className="space-y-3 text-center sm:text-left">
               <h1 className="text-2xl sm:text-3xl font-display font-extrabold">
@@ -196,7 +194,10 @@ export default function ProfilesPage() {
         ) : !hasConsent ? (
           <Card className="max-w-2xl mx-auto space-y-5">
             <div className="flex items-center gap-3">
-              <ShieldCheck className="w-8 h-8 text-primary shrink-0" aria-hidden="true" />
+              <ShieldCheck
+                className="w-8 h-8 text-primary shrink-0"
+                aria-hidden="true"
+              />
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
                   Step 1 of 2 • Verifiable Parental Consent
@@ -208,13 +209,9 @@ export default function ProfilesPage() {
             </div>
 
             <p className="text-sm font-semibold text-ink-muted">
-              Pylo stores only a child&apos;s nickname, preset avatar, grade
-              (4–7), hashed picture PIN, and learning results. Zero ads, zero
-              trackers, and zero child code saved on our servers. Read the full{" "}
-              <Link href="/privacy" className="underline font-extrabold text-primary">
-                Children&apos;s Privacy Notice (2026-12-v1)
-              </Link>
-              .
+              Pylo stores only a child&apos;s nickname, custom avatar, grade
+              (4–7), salted hashed 4-digit PIN, and learning results. Zero ads,
+              zero trackers, and zero child source code saved on our servers.
             </p>
 
             <form onSubmit={handleGiveConsent} className="space-y-3">
@@ -244,6 +241,31 @@ export default function ProfilesPage() {
                 </span>
               </label>
 
+              <div className="space-y-1.5 pt-1">
+                <label
+                  htmlFor="parent-pin-setup"
+                  className="block text-sm font-extrabold"
+                >
+                  Set Your 4-Digit Parent Lock PIN (keeps children out of Parent
+                  Area)
+                </label>
+                <input
+                  id="parent-pin-setup"
+                  type="password"
+                  inputMode="numeric"
+                  pattern="\d{4}"
+                  maxLength={4}
+                  value={parentPinSetup}
+                  onChange={(e) =>
+                    setParentPinSetup(
+                      e.target.value.replace(/\D/g, "").slice(0, 4),
+                    )
+                  }
+                  placeholder="e.g. 9876"
+                  className="w-full max-w-xs min-h-[48px] px-4 rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline font-mono font-extrabold text-xl tracking-[0.35em]"
+                />
+              </div>
+
               {consentError && (
                 <p
                   role="alert"
@@ -253,9 +275,17 @@ export default function ProfilesPage() {
                 </p>
               )}
 
-              <Button type="submit" size="lg">
-                Give Consent &amp; Continue
-              </Button>
+              <div className="flex flex-wrap gap-3 pt-1">
+                <Button type="submit" size="lg">
+                  Give Consent &amp; Continue
+                </Button>
+                <Link
+                  href="/privacy"
+                  className="inline-flex items-center justify-center min-h-[54px] px-5 rounded-[var(--radius-lg)] bg-surface border-[2.5px] border-outline storybook-btn font-display font-extrabold text-sm"
+                >
+                  Read Privacy Notice
+                </Link>
+              </div>
             </form>
           </Card>
         ) : (
@@ -271,64 +301,72 @@ export default function ProfilesPage() {
               </div>
 
               <div className="flex flex-wrap gap-2.5">
-                <Button onClick={() => setAddOpen(true)}>
-                  <Plus className="w-5 h-5" aria-hidden="true" />
-                  Add Child
-                </Button>
+                {parentGateUnlocked ? (
+                  <Button onClick={() => setAddOpen(true)}>
+                    <Plus className="w-5 h-5" aria-hidden="true" />
+                    Add Child
+                  </Button>
+                ) : (
+                  <Link
+                    href="/parent"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-[var(--radius-md)] bg-surface border-2 border-outline storybook-btn font-display font-extrabold text-sm"
+                  >
+                    <Lock className="w-4 h-4 text-primary" aria-hidden="true" />
+                    Parent Unlock to Add Child
+                  </Link>
+                )}
                 <Link
                   href="/parent"
                   className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-[var(--radius-md)] bg-surface border-2 border-outline storybook-btn font-display font-extrabold text-sm"
                 >
-                  <ShieldCheck className="w-4 h-4 text-primary" aria-hidden="true" />
-                  Parent Dashboard
+                  <ShieldCheck
+                    className="w-4 h-4 text-primary"
+                    aria-hidden="true"
+                  />
+                  {parentGateUnlocked ? "Parent Dashboard" : "Parent Lock"}
                 </Link>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {children.map((child) => {
-                const avatarObj =
-                  AVATARS.find((a) => a.id === child.avatar) ?? AVATARS[0];
-                return (
-                  <button
-                    key={child.id}
-                    type="button"
-                    onClick={() => {
-                      setUnlockChild(child);
-                      setEnteredPin([]);
-                      setPinError(null);
-                    }}
-                    className="storybook-card storybook-btn p-6 text-center flex flex-col items-center gap-3 cursor-pointer"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="w-20 h-20 rounded-full bg-gold-bg border-[2.5px] border-outline flex items-center justify-center text-4xl"
-                    >
-                      {avatarObj.emoji}
+              {children.map((child) => (
+                <button
+                  key={child.id}
+                  type="button"
+                  onClick={() => {
+                    setUnlockChild(child);
+                    setEnteredPin("");
+                    setPinError(null);
+                  }}
+                  className="storybook-card storybook-btn p-6 text-center flex flex-col items-center gap-3 cursor-pointer"
+                >
+                  <ChildAvatar avatarId={child.avatar} size={84} />
+                  <div>
+                    <p className="text-xl font-display font-extrabold">
+                      {child.nickname}
+                    </p>
+                    <p className="text-xs font-bold text-ink-muted">
+                      Grade {child.grade}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs font-extrabold">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-alt border border-outline">
+                      <Star
+                        className="w-3.5 h-3.5 text-gold fill-gold"
+                        aria-hidden="true"
+                      />
+                      {child.starsEarned}{" "}
+                      {child.starsEarned === 1 ? "Star" : "Stars"}
                     </span>
-                    <div>
-                      <p className="text-xl font-display font-extrabold">
-                        {child.nickname}
-                      </p>
-                      <p className="text-xs font-bold text-ink-muted">
-                        Grade {child.grade}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 text-xs font-extrabold">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-alt border border-outline">
-                        <Star className="w-3.5 h-3.5 text-gold fill-gold" aria-hidden="true" />
-                        {child.starsEarned} Stars
+                    {child.isLocked && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-danger-bg border border-danger">
+                        <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                        PIN Locked
                       </span>
-                      {child.isLocked && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-danger-bg border border-danger">
-                          <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                          PIN Locked
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
+                    )}
+                  </div>
+                </button>
+              ))}
 
               {children.length === 0 && (
                 <Card className="sm:col-span-2 lg:col-span-3 text-center py-8 space-y-3">
@@ -337,7 +375,8 @@ export default function ProfilesPage() {
                   </p>
                   <p className="text-sm font-semibold text-ink-muted">
                     Tap <strong>Add Child</strong> to create your child&apos;s
-                    nickname, avatar, and fun 4-picture PIN.
+                    nickname, custom avatar, and 4-digit PIN. Fresh profiles
+                    start at 0 stars and Lesson 1!
                   </p>
                 </Card>
               )}
@@ -346,16 +385,19 @@ export default function ProfilesPage() {
         )}
       </main>
 
-      {/* Add Child Modal */}
+      {/* Add Child Modal (with fixed Dialog focus & 4-digit PIN!) */}
       <Dialog
         open={addOpen}
         onClose={() => setAddOpen(false)}
         title="Add Child Profile"
-        description="Only a nickname, preset avatar, grade (4–7), and 4-picture PIN are stored."
+        description="Only a nickname, custom avatar, grade (4–7), and hashed 4-digit PIN are stored."
       >
         <form onSubmit={handleCreateChild} className="space-y-4">
           <div className="space-y-1">
-            <label htmlFor="child-nickname" className="block text-sm font-extrabold">
+            <label
+              htmlFor="child-nickname"
+              className="block text-sm font-extrabold"
+            >
               Nickname (no full name needed)
             </label>
             <input
@@ -365,13 +407,16 @@ export default function ProfilesPage() {
               maxLength={24}
               value={nickname}
               onChange={(e) => setNickname(e.target.value)}
-              placeholder="e.g. Amina"
+              placeholder="e.g. Hassan"
               className="w-full min-h-[46px] px-3.5 rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline font-bold"
             />
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="child-grade" className="block text-sm font-extrabold">
+            <label
+              htmlFor="child-grade"
+              className="block text-sm font-extrabold"
+            >
               Grade
             </label>
             <select
@@ -389,58 +434,45 @@ export default function ProfilesPage() {
           </div>
 
           <div className="space-y-1.5">
-            <p className="text-sm font-extrabold">Pick a Preset Avatar</p>
+            <p className="text-sm font-extrabold">Pick a Custom Avatar</p>
             <div className="grid grid-cols-3 gap-2">
-              {AVATARS.map((a) => (
+              {AVATAR_OPTIONS.map((a) => (
                 <button
                   key={a.id}
                   type="button"
                   onClick={() => setAvatar(a.id)}
                   aria-pressed={avatar === a.id}
-                  className={`min-h-[48px] p-2 rounded-[var(--radius-sm)] border-2 font-bold text-sm cursor-pointer ${
+                  className={`min-h-[76px] p-2 rounded-[var(--radius-sm)] border-2 font-bold text-xs cursor-pointer flex flex-col items-center justify-center gap-1 ${
                     avatar === a.id
                       ? "bg-primary text-primary-fg border-outline"
                       : "bg-surface-alt border-outline-subtle"
                   }`}
                 >
-                  {a.emoji} {a.label}
+                  <ChildAvatar avatarId={a.id} size={40} />
+                  <span>{a.label}</span>
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-extrabold">
-                Tap 4 Pictures for Secret PIN ({newPin.length}/4)
-              </p>
-              {newPin.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setNewPin([])}
-                  className="text-xs font-extrabold underline cursor-pointer min-h-[44px] px-2"
-                >
-                  Clear PIN
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-4 gap-2">
-              {PIN_SYMBOLS.map((sym) => (
-                <button
-                  key={sym.id}
-                  type="button"
-                  onClick={() =>
-                    setNewPin((prev) =>
-                      prev.length < 4 ? [...prev, sym.id] : prev,
-                    )
-                  }
-                  aria-label={`Add ${sym.label} to PIN`}
-                  className="min-h-[48px] rounded-[var(--radius-sm)] bg-surface-alt border-2 border-outline text-xl cursor-pointer hover:bg-surface"
-                >
-                  {sym.emoji}
-                </button>
-              ))}
-            </div>
+          <div className="space-y-1">
+            <label htmlFor="child-pin" className="block text-sm font-extrabold">
+              4-Digit Secret PIN
+            </label>
+            <input
+              id="child-pin"
+              type="password"
+              inputMode="numeric"
+              pattern="\d{4}"
+              maxLength={4}
+              required
+              value={newPin}
+              onChange={(e) =>
+                setNewPin(e.target.value.replace(/\D/g, "").slice(0, 4))
+              }
+              placeholder="e.g. 2468"
+              className="w-full min-h-[48px] px-4 rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline font-mono font-extrabold text-xl tracking-[0.35em]"
+            />
           </div>
 
           {addError && (
@@ -461,15 +493,15 @@ export default function ProfilesPage() {
         </form>
       </Dialog>
 
-      {/* Child Picture PIN Unlock Modal */}
+      {/* Child 4-Digit PIN Unlock Modal */}
       <Dialog
         open={Boolean(unlockChild)}
         onClose={() => setUnlockChild(null)}
-        title={unlockChild ? `Hi ${unlockChild.nickname}!` : "Picture PIN"}
-        description="Tap your 4 secret pictures to enter Pylo."
+        title={unlockChild ? `Hi ${unlockChild.nickname}!` : "Enter PIN"}
+        description="Enter your 4-digit PIN to open your Adventure Map."
       >
         <div className="space-y-4">
-          <div className="flex justify-center gap-3 py-1" aria-label="PIN progress">
+          <div className="flex justify-center gap-3 py-1" aria-label="PIN digits">
             {[0, 1, 2, 3].map((idx) => (
               <span
                 key={idx}
@@ -480,18 +512,39 @@ export default function ProfilesPage() {
             ))}
           </div>
 
-          <div className="grid grid-cols-4 gap-2.5">
-            {PIN_SYMBOLS.map((sym) => (
+          <div className="grid grid-cols-3 gap-2.5 max-w-[260px] mx-auto">
+            {KEYPAD_DIGITS.map((digit) => (
               <button
-                key={sym.id}
+                key={digit}
                 type="button"
-                onClick={() => handleTapUnlockSymbol(sym.id)}
-                aria-label={sym.label}
-                className="min-h-[56px] rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline storybook-btn text-2xl cursor-pointer"
+                onClick={() => handleTapDigit(digit)}
+                className="min-h-[54px] rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline storybook-btn font-display font-extrabold text-xl cursor-pointer"
               >
-                {sym.emoji}
+                {digit}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setEnteredPin("")}
+              className="min-h-[54px] rounded-[var(--radius-md)] bg-surface border-2 border-outline font-display font-extrabold text-sm cursor-pointer"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTapDigit("0")}
+              className="min-h-[54px] rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline storybook-btn font-display font-extrabold text-xl cursor-pointer"
+            >
+              0
+            </button>
+            <button
+              type="button"
+              aria-label="Backspace"
+              onClick={() => setEnteredPin((prev) => prev.slice(0, -1))}
+              className="min-h-[54px] rounded-[var(--radius-md)] bg-surface border-2 border-outline flex items-center justify-center cursor-pointer"
+            >
+              <Delete className="w-5 h-5" aria-hidden="true" />
+            </button>
           </div>
 
           {pinError && (
@@ -502,15 +555,6 @@ export default function ProfilesPage() {
               {pinError}
             </p>
           )}
-
-          <div className="flex justify-between">
-            <Button variant="ghost" onClick={() => setEnteredPin([])}>
-              Clear
-            </Button>
-            <Button variant="secondary" onClick={() => setUnlockChild(null)}>
-              Cancel
-            </Button>
-          </div>
         </div>
       </Dialog>
     </div>

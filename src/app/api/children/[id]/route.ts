@@ -13,6 +13,15 @@ export async function DELETE(
       { status: 401 },
     );
   }
+  if (!session.parentGateUnlocked) {
+    return NextResponse.json(
+      {
+        code: "PARENT_REAUTH_REQUIRED",
+        error: "Parent re-authentication is required to delete a child profile.",
+      },
+      { status: 403 },
+    );
+  }
 
   const { id } = await context.params;
   const store = getFamilyStore();

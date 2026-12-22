@@ -14,14 +14,19 @@ import {
 } from "lucide-react";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Card } from "@/components/ui/Card";
-import { PipMascot } from "@/components/ui/PipMascot";
+import { ChildAvatar } from "@/components/ui/ChildAvatar";
 import { ProgressStars } from "@/components/ui/ProgressStars";
 import {
   CURRICULUM_WORLDS,
-  INITIAL_COMPLETED_LESSONS,
   LESSONS_BY_ID,
+  LESSON_SEQUENCE,
+  isLessonUnlocked,
 } from "@/data/curriculum";
-import { loadProgress, type ProgressMap } from "@/lib/progress/localProgress";
+import {
+  createEmptyLearningState,
+  loadLocalLearningState,
+  type ChildLearningState,
+} from "@/lib/progress/localProgress";
 
 const modeBadgeStyles: Record<string, string> = {
   Blocks: "bg-success-bg text-ink border-outline",
@@ -48,61 +53,100 @@ const COMING_SOON_WORLDS = [
 ];
 
 export default function WorldMapPage() {
-  const [progress, setProgress] = useState<ProgressMap>(
-    INITIAL_COMPLETED_LESSONS,
+  const [learning, setLearning] = useState<ChildLearningState>(
+    createEmptyLearningState,
   );
   const [selectedWorldId, setSelectedWorldId] = useState("w01");
 
   useEffect(() => {
-    setProgress(loadProgress());
+    let active = true;
+    fetch("/api/progress")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active) return;
+        if (data?.authenticatedChild && data.state) {
+          setLearning(data.state);
+        } else {
+          setLearning(loadLocalLearningState());
+        }
+      })
+      .catch(() => {
+        if (active) setLearning(loadLocalLearningState());
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const totalStars = Object.values(progress).reduce((sum, s) => sum + s, 0);
-
-  // Determine the next uncompleted lesson across playable worlds
-  const allPlayableIds = CURRICULUM_WORLDS.flatMap((w) => w.lessonIds);
+  // Next unlocked uncompleted lesson (for fresh accounts, this is ALWAYS w01-l01!)
   const nextLessonId =
-    allPlayableIds.find((id) => !progress[id]) ?? allPlayableIds[0];
+    LESSON_SEQUENCE.find((id) => !learning.completed[id]) ?? LESSON_SEQUENCE[0];
   const nextLesson = LESSONS_BY_ID[nextLessonId];
 
   const selectedWorld =
     CURRICULUM_WORLDS.find((w) => w.id === selectedWorldId) ??
     CURRICULUM_WORLDS[0];
 
+  const selectedWorldFirstUnlocked =
+    selectedWorld.lessonIds.find((id) =>
+      isLessonUnlocked(id, learning.completed),
+    ) ?? null;
+
   return (
     <div className="min-h-screen text-ink">
       <AppHeader />
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-7">
-        {/* Child Status Banner + Single Clear Next Action */}
+        {/* Real Child Status Banner (Zero fake progress for fresh accounts!) */}
         <Card
           tone="gold"
           className="relative overflow-hidden flex flex-col md:flex-row md:items-center justify-between gap-5"
         >
           <div className="flex items-center gap-4">
-            <PipMascot expression="happy" size={82} animate />
+            <ChildAvatar avatarId={learning.avatar} size={78} />
             <div>
               <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-gold-text">
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                Welcome back, Amina!
+                {learning.isAuthenticatedChild
+                  ? `Welcome, ${learning.nickname}!`
+                  : "Start Your Python Adventure!"}
               </p>
               <h1 className="text-2xl sm:text-3xl font-display font-extrabold leading-tight">
                 Up Next: {nextLesson.title}
               </h1>
               <div className="flex flex-wrap items-center gap-2.5 mt-2 text-sm font-extrabold">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface border-2 border-outline shadow-[var(--shadow-chunky-sm)]">
-                  <Star className="w-4 h-4 text-gold fill-gold" aria-hidden="true" />
-                  {totalStars} Stars
+                <span
+                  data-testid="map-stars-count"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface border-2 border-outline shadow-[var(--shadow-chunky-sm)]"
+                >
+                  <Star
+                    className="w-4 h-4 text-gold fill-gold"
+                    aria-hidden="true"
+                  />
+                  {learning.starsEarned}{" "}
+                  {learning.starsEarned === 1 ? "Star" : "Stars"}
                 </span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface border-2 border-outline shadow-[var(--shadow-chunky-sm)]">
+                <span
+                  data-testid="map-streak-count"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface border-2 border-outline shadow-[var(--shadow-chunky-sm)]"
+                >
                   <Flame className="w-4 h-4 text-warm" aria-hidden="true" />
-                  4-Day Streak
+                  {learning.streakDays}-Day Streak
                 </span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface border-2 border-outline shadow-[var(--shadow-chunky-sm)]">
+                <span
+                  data-testid="map-freeze-count"
+                  title="Earn a Streak Freeze every 3 streak days or by completing a World Boss Project!"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface border-2 border-outline shadow-[var(--shadow-chunky-sm)]"
+                >
                   <Snowflake className="w-4 h-4 text-primary" aria-hidden="true" />
-                  1 Freeze Ready
+                  {learning.freezesLeft}{" "}
+                  {learning.freezesLeft === 1 ? "Freeze" : "Freezes"}
                 </span>
               </div>
+              <p className="text-xs font-bold text-ink mt-1.5">
+                Tip: Earn a Streak Freeze every 3 consecutive days or by
+                finishing a World Boss Project!
+              </p>
             </div>
           </div>
 
@@ -111,11 +155,13 @@ export default function WorldMapPage() {
             className="inline-flex items-center justify-center gap-2.5 min-h-[56px] px-7 py-3 rounded-[var(--radius-lg)] bg-primary text-primary-fg font-display font-extrabold text-lg border-[2.5px] border-outline storybook-btn animate-pulse-ring shrink-0"
           >
             <Play className="w-5 h-5 fill-current" aria-hidden="true" />
-            Continue Adventure
+            {learning.starsEarned === 0
+              ? "Start Lesson 1"
+              : "Continue Adventure"}
           </Link>
         </Card>
 
-        {/* Map + Clickable Lesson List */}
+        {/* Map + World Detail Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
           {/* Winding Storybook Path */}
           <section
@@ -130,7 +176,8 @@ export default function WorldMapPage() {
                 Adventure Map
               </h2>
               <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-surface border-2 border-outline">
-                10 Interactive Lessons Ready
+                {Object.keys(learning.completed).length} /{" "}
+                {LESSON_SEQUENCE.length} Lessons Done
               </span>
             </div>
 
@@ -144,11 +191,16 @@ export default function WorldMapPage() {
                 {CURRICULUM_WORLDS.map((world, index) => {
                   const isSelected = world.id === selectedWorld.id;
                   const starsEarned = world.lessonIds.reduce(
-                    (acc, id) => acc + (progress[id] ?? 0),
+                    (acc, id) => acc + (learning.completed[id] ?? 0),
                     0,
                   );
                   const starsTotal = world.lessonIds.length * 3;
-                  const allDone = world.lessonIds.every((id) => Boolean(progress[id]));
+                  const allDone = world.lessonIds.every((id) =>
+                    Boolean(learning.completed[id]),
+                  );
+                  const anyUnlocked = world.lessonIds.some((id) =>
+                    isLessonUnlocked(id, learning.completed),
+                  );
                   const offsetClass = index % 2 === 1 ? "sm:ml-8" : "sm:mr-8";
 
                   return (
@@ -158,7 +210,11 @@ export default function WorldMapPage() {
                         onClick={() => setSelectedWorldId(world.id)}
                         aria-pressed={isSelected}
                         className={`w-full text-left p-4 rounded-[var(--radius-lg)] border-[2.5px] border-outline storybook-btn cursor-pointer flex items-center justify-between gap-4 min-h-[82px] ${
-                          isSelected ? "bg-info-bg ring-2 ring-primary" : "bg-surface"
+                          isSelected
+                            ? "bg-info-bg ring-2 ring-primary"
+                            : anyUnlocked
+                              ? "bg-surface"
+                              : "bg-surface-alt"
                         }`}
                       >
                         <div className="flex items-center gap-3.5 min-w-0">
@@ -167,13 +223,17 @@ export default function WorldMapPage() {
                             className={`inline-flex items-center justify-center w-12 h-12 rounded-2xl border-[2.5px] border-outline shadow-[var(--shadow-chunky-sm)] font-display font-extrabold text-xl shrink-0 ${
                               allDone
                                 ? "bg-success text-success-fg"
-                                : "bg-primary text-primary-fg"
+                                : anyUnlocked
+                                  ? "bg-primary text-primary-fg"
+                                  : "bg-surface text-ink-muted"
                             }`}
                           >
                             {allDone ? (
                               <Check className="w-6 h-6 stroke-[3]" />
-                            ) : (
+                            ) : anyUnlocked ? (
                               world.number
+                            ) : (
+                              <Lock className="w-5 h-5" />
                             )}
                           </span>
                           <div className="min-w-0">
@@ -198,7 +258,11 @@ export default function WorldMapPage() {
                             {starsEarned}/{starsTotal} ★
                           </p>
                           <p className="text-xs font-extrabold text-ink-muted">
-                            {allDone ? "Replay Anytime" : "Open"}
+                            {allDone
+                              ? "Replay Anytime"
+                              : anyUnlocked
+                                ? "Unlocked"
+                                : "Locked"}
                           </p>
                         </div>
                       </button>
@@ -209,7 +273,11 @@ export default function WorldMapPage() {
                 {COMING_SOON_WORLDS.map((world, idx) => (
                   <li
                     key={world.id}
-                    className={(CURRICULUM_WORLDS.length + idx) % 2 === 1 ? "sm:ml-8" : "sm:mr-8"}
+                    className={
+                      (CURRICULUM_WORLDS.length + idx) % 2 === 1
+                        ? "sm:ml-8"
+                        : "sm:mr-8"
+                    }
                   >
                     <div className="w-full text-left p-4 rounded-[var(--radius-lg)] border-[2.5px] border-outline bg-surface-alt flex items-center justify-between gap-4 min-h-[82px]">
                       <div className="flex items-center gap-3.5 min-w-0">
@@ -245,7 +313,7 @@ export default function WorldMapPage() {
             </div>
           </section>
 
-          {/* Selected World Details — EVERY solved & unlocked lesson is directly clickable! */}
+          {/* Selected World Lesson List — solved & unlocked are clickable; locked show Lock! */}
           <aside aria-labelledby="world-detail-heading" className="lg:col-span-5">
             <Card key={selectedWorld.id} className="space-y-4 animate-pop-in">
               <div>
@@ -268,9 +336,36 @@ export default function WorldMapPage() {
               <ul className="space-y-2.5" data-testid="world-lesson-list">
                 {selectedWorld.lessonIds.map((lessonId) => {
                   const lesson = LESSONS_BY_ID[lessonId];
-                  const earned = (progress[lessonId] ?? 0) as 0 | 1 | 2 | 3;
+                  const earned = (learning.completed[lessonId] ?? 0) as
+                    | 0
+                    | 1
+                    | 2
+                    | 3;
+                  const unlocked = isLessonUnlocked(lessonId, learning.completed);
                   const isDone = earned > 0;
                   const isNext = lessonId === nextLessonId;
+
+                  if (!unlocked) {
+                    return (
+                      <li
+                        key={lessonId}
+                        className="w-full min-h-[60px] p-3.5 rounded-[var(--radius-md)] border-2 border-outline-subtle bg-surface-alt flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-extrabold text-sm truncate text-ink-muted">
+                            {lesson.title}
+                          </p>
+                          <p className="text-xs font-semibold text-ink-muted">
+                            Finish the previous lesson to unlock
+                          </p>
+                        </div>
+                        <Lock
+                          className="w-4 h-4 text-ink-muted shrink-0"
+                          aria-label="Locked"
+                        />
+                      </li>
+                    );
+                  }
 
                   return (
                     <li key={lessonId}>
@@ -289,13 +384,14 @@ export default function WorldMapPage() {
                           <p className="text-xs font-bold text-ink-muted inline-flex items-center gap-1 mt-0.5">
                             {isDone ? (
                               <>
-                                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                                <RotateCcw
+                                  className="w-3 h-3"
+                                  aria-hidden="true"
+                                />
                                 Completed — tap to review or replay
                               </>
-                            ) : isNext ? (
-                              "Up Next — tap to start!"
                             ) : (
-                              "Ready to explore"
+                              "Unlocked — tap to start!"
                             )}
                           </p>
                         </div>
@@ -310,12 +406,18 @@ export default function WorldMapPage() {
                 <span className="text-sm font-extrabold text-ink-muted">
                   Boss: {selectedWorld.bossProject}
                 </span>
-                <Link
-                  href={`/lesson/${selectedWorld.lessonIds[0]}`}
-                  className="inline-flex items-center justify-center min-h-[46px] px-5 rounded-[var(--radius-md)] bg-primary text-primary-fg font-display font-extrabold text-sm border-2 border-outline storybook-btn shrink-0"
-                >
-                  Open Lesson
-                </Link>
+                {selectedWorldFirstUnlocked ? (
+                  <Link
+                    href={`/lesson/${selectedWorldFirstUnlocked}`}
+                    className="inline-flex items-center justify-center min-h-[46px] px-5 rounded-[var(--radius-md)] bg-primary text-primary-fg font-display font-extrabold text-sm border-2 border-outline storybook-btn shrink-0"
+                  >
+                    Open Lesson
+                  </Link>
+                ) : (
+                  <span className="text-xs font-extrabold px-3 py-1.5 rounded-full bg-surface-alt border-2 border-outline">
+                    Locked
+                  </span>
+                )}
               </div>
             </Card>
           </aside>
