@@ -5,6 +5,33 @@ import * as Blockly from "blockly";
 import { pythonGenerator, Order } from "blockly/python";
 
 let customBlocksRegistered = false;
+let pyloTheme: Blockly.Theme | null = null;
+
+function getPyloBlocklyTheme(): Blockly.Theme {
+  if (pyloTheme) return pyloTheme;
+  pyloTheme = Blockly.Theme.defineTheme("pyloStorybook", {
+    name: "pyloStorybook",
+    base: Blockly.Themes.Classic,
+    componentStyles: {
+      workspaceBackgroundColour: "#fffdf7",
+      toolboxBackgroundColour: "#f5ebd4",
+      toolboxForegroundColour: "#1a2030",
+      flyoutBackgroundColour: "#fff8eb",
+      flyoutForegroundColour: "#1a2030",
+      flyoutOpacity: 0.98,
+      scrollbarColour: "#cbd5e1",
+      insertionMarkerColour: "#0d7a70",
+      insertionMarkerOpacity: 0.4,
+      cursorColour: "#0d7a70",
+    },
+    fontStyle: {
+      family: "Nunito, system-ui, sans-serif",
+      weight: "700",
+      size: 13,
+    },
+  });
+  return pyloTheme;
+}
 
 function registerPyloBlocks() {
   if (customBlocksRegistered) return;
@@ -23,7 +50,7 @@ function registerPyloBlocks() {
       ],
       previousStatement: null,
       nextStatement: null,
-      colour: 165,
+      colour: "#0d9488",
       tooltip: "Move the turtle forward by a number of steps",
     },
     {
@@ -38,7 +65,7 @@ function registerPyloBlocks() {
       ],
       previousStatement: null,
       nextStatement: null,
-      colour: 165,
+      colour: "#0d9488",
       tooltip: "Turn the turtle to the right",
     },
     {
@@ -53,7 +80,7 @@ function registerPyloBlocks() {
       ],
       previousStatement: null,
       nextStatement: null,
-      colour: 165,
+      colour: "#0d9488",
       tooltip: "Turn the turtle to the left",
     },
     {
@@ -66,16 +93,16 @@ function registerPyloBlocks() {
           options: [
             ["Teal", "#0d7a70"],
             ["Sunset Orange", "#ea580c"],
-            ["Gold", "#f59e0b"],
-            ["Emerald", "#16a34a"],
-            ["Violet", "#7c3aed"],
+            ["Golden Yellow", "#f59e0b"],
+            ["Emerald Green", "#16a34a"],
+            ["Royal Purple", "#7c3aed"],
             ["Sky Blue", "#0284c7"],
           ],
         },
       ],
       previousStatement: null,
       nextStatement: null,
-      colour: 165,
+      colour: "#0d9488",
       tooltip: "Change the turtle's drawing colour",
     },
   ]);
@@ -106,14 +133,14 @@ const TOOLBOX = {
   contents: [
     {
       kind: "category",
-      name: "Turtle",
-      colour: "165",
+      name: "Draw (Turtle)",
+      colour: "#0d9488",
       contents: [
         {
           kind: "block",
           type: "pylo_turtle_forward",
           inputs: {
-            STEPS: { shadow: { type: "math_number", fields: { NUM: 60 } } },
+            STEPS: { shadow: { type: "math_number", fields: { NUM: 70 } } },
           },
         },
         {
@@ -135,8 +162,8 @@ const TOOLBOX = {
     },
     {
       kind: "category",
-      name: "Loops",
-      colour: "120",
+      name: "Repeat Loops",
+      colour: "#ea580c",
       contents: [
         {
           kind: "block",
@@ -149,8 +176,8 @@ const TOOLBOX = {
     },
     {
       kind: "category",
-      name: "Output & Text",
-      colour: "210",
+      name: "Say & Text",
+      colour: "#0284c7",
       contents: [
         {
           kind: "block",
@@ -166,8 +193,8 @@ const TOOLBOX = {
     },
     {
       kind: "category",
-      name: "Math & Logic",
-      colour: "230",
+      name: "Numbers & Logic",
+      colour: "#7c3aed",
       contents: [
         { kind: "block", type: "math_number", fields: { NUM: 10 } },
         { kind: "block", type: "math_arithmetic" },
@@ -184,8 +211,8 @@ const STARTER_STATE = {
     blocks: [
       {
         type: "pylo_turtle_color",
-        x: 24,
-        y: 24,
+        x: 28,
+        y: 28,
         fields: { COLOR: "#0d7a70" },
         next: {
           block: {
@@ -259,20 +286,26 @@ export function BlocklyWorkspace({
 
     const workspace = Blockly.inject(containerRef.current, {
       toolbox: TOOLBOX,
+      renderer: "zelos", // Scratch-style chunky, rounded, kid-friendly blocks!
+      theme: getPyloBlocklyTheme(),
       trashcan: true,
-      scrollbars: true,
+      move: {
+        scrollbars: false, // Prevents stuck grey scrollbar bars across the middle of the canvas
+        drag: true,
+        wheel: false,
+      },
       grid: {
-        spacing: 20,
+        spacing: 22,
         length: 3,
-        colour: "#cbd5e1",
+        colour: "#e2d5b8",
         snap: true,
       },
       zoom: {
         controls: true,
         wheel: false,
-        startScale: 0.95,
-        maxScale: 1.4,
-        minScale: 0.65,
+        startScale: 0.9,
+        maxScale: 1.35,
+        minScale: 0.6,
       },
     });
     workspaceRef.current = workspace;
@@ -302,6 +335,12 @@ export function BlocklyWorkspace({
 
     emitCode();
 
+    // Ensure clean layout after any tab transition animation settles
+    const rafId = requestAnimationFrame(() => {
+      Blockly.svgResize(workspace);
+      workspace.scrollCenter();
+    });
+
     const listener = (event: Blockly.Events.Abstract) => {
       if (event.isUiEvent) return;
       emitCode();
@@ -314,6 +353,7 @@ export function BlocklyWorkspace({
     resizeObserver.observe(containerRef.current);
 
     return () => {
+      cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       workspace.removeChangeListener(listener);
       workspace.dispose();
@@ -323,11 +363,19 @@ export function BlocklyWorkspace({
   }, []);
 
   return (
-    <div
-      ref={containerRef}
-      className="w-full h-[360px] sm:h-[400px] rounded-[var(--radius-md)] overflow-hidden border-[2.5px] border-outline bg-white"
-      data-testid="blockly-workspace"
-      aria-label="Blockly visual blocks workspace"
-    />
+    <div className="space-y-2">
+      <div className="px-3.5 py-2 rounded-[var(--radius-md)] bg-gold-bg border-2 border-outline text-xs sm:text-sm font-extrabold text-ink flex flex-wrap items-center justify-between gap-2">
+        <span>
+          Pick a colourful category on the left, snap blocks together like puzzle
+          pieces, and press <strong>Run</strong>!
+        </span>
+      </div>
+      <div
+        ref={containerRef}
+        className="w-full h-[380px] sm:h-[430px] rounded-[var(--radius-lg)] overflow-hidden border-[2.5px] border-outline shadow-[var(--shadow-chunky)] bg-[#fffdf7]"
+        data-testid="blockly-workspace"
+        aria-label="Blockly visual blocks workspace"
+      />
+    </div>
   );
 }

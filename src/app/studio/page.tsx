@@ -81,7 +81,7 @@ const PYTHON_DRAFT_SCOPE = "studio:python";
 const BLOCKS_DRAFT_SCOPE = "studio:blocks";
 
 export default function PlaygroundPage() {
-  const [mode, setMode] = useState("python");
+  const [mode, setMode] = useState("blocks");
   const [pythonCode, setPythonCode] = useState(DEFAULT_STUDIO_PYTHON);
   const [blocksPythonCode, setBlocksPythonCode] = useState("");
   const [savedBlocksJson, setSavedBlocksJson] = useState<string | null>(null);
@@ -209,29 +209,6 @@ export default function PlaygroundPage() {
               onChange={setMode}
               items={[
                 {
-                  id: "python",
-                  label: "Python Code",
-                  content: (
-                    <Card padded={false} className="overflow-hidden">
-                      <div className="flex items-center justify-between px-4 py-2.5 bg-surface-alt border-b-2 border-outline">
-                        <span className="font-mono font-bold text-xs px-2.5 py-0.5 rounded-full bg-surface border border-outline">
-                          garden_sketch.py
-                        </span>
-                        <span className="text-xs font-extrabold text-ink-muted">
-                          5s limit • 10k char output cap
-                        </span>
-                      </div>
-                      <CodeEditor
-                        value={pythonCode}
-                        onChange={handlePythonChange}
-                        errorLine={runner.error?.lineNumber ?? null}
-                        ariaLabel="Playground Python editor"
-                        minHeight="280px"
-                      />
-                    </Card>
-                  ),
-                },
-                {
                   id: "blocks",
                   label: "Blocks + Live Python",
                   content: (
@@ -261,6 +238,7 @@ export default function PlaygroundPage() {
                           </Button>
                         </div>
                         <pre
+                          tabIndex={0}
                           data-testid="blockly-live-python"
                           className="p-3.5 bg-code-bg text-[var(--text-on-code)] font-mono text-xs sm:text-sm overflow-x-auto whitespace-pre-wrap"
                         >
@@ -271,6 +249,29 @@ export default function PlaygroundPage() {
                         </pre>
                       </Card>
                     </div>
+                  ),
+                },
+                {
+                  id: "python",
+                  label: "Python Code",
+                  content: (
+                    <Card padded={false} className="overflow-hidden">
+                      <div className="flex items-center justify-between px-4 py-2.5 bg-surface-alt border-b-2 border-outline">
+                        <span className="font-mono font-bold text-xs px-2.5 py-0.5 rounded-full bg-surface border border-outline">
+                          garden_sketch.py
+                        </span>
+                        <span className="text-xs font-extrabold text-ink-muted">
+                          5s limit • 10k char output cap
+                        </span>
+                      </div>
+                      <CodeEditor
+                        value={pythonCode}
+                        onChange={handlePythonChange}
+                        errorLine={runner.error?.lineNumber ?? null}
+                        ariaLabel="Playground Python editor"
+                        minHeight="280px"
+                      />
+                    </Card>
                   ),
                 },
               ]}

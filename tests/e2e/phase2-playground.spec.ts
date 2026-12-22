@@ -34,6 +34,9 @@ test("Studio: crossOriginIsolated, turtle drawing, fresh namespace, input(), inf
 
   await waitForPyodideReady(page);
 
+  // Switch to Python Code tab (Blocks + Live Python is now the default tab!)
+  await page.getByRole("tab", { name: "Python Code" }).click();
+
   // 2. Starter turtle square draws 4 lines and prints output
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByTestId("console-stdout")).toContainText(
@@ -122,14 +125,14 @@ test("Studio: crossOriginIsolated, turtle drawing, fresh namespace, input(), inf
   expect(parsed.expiresAt - parsed.updatedAt).toBe(30 * 24 * 60 * 60 * 1000);
 });
 
-test("Studio Blocks: Blockly workspace generates live Python and runs turtle drawing", async ({
+test("Studio Blocks: Blockly workspace is default tab, generates live Python, and runs turtle drawing", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/studio", { waitUntil: "domcontentloaded" });
   await waitForPyodideReady(page);
 
-  await page.getByRole("tab", { name: "Blocks + Live Python" }).click();
+  // Blocks + Live Python is already open by default!
   await expect(page.getByTestId("blockly-workspace")).toBeVisible();
   await expect(page.getByTestId("blockly-live-python")).toContainText(
     "turtle.forward(70)",
