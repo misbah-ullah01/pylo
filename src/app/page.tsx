@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ShieldCheck, Sparkles, UserPlus } from "lucide-react";
 import { useSession } from "@/components/auth/SessionProvider";
@@ -16,7 +16,19 @@ import { RobotMazeGame } from "@/components/lesson/RobotMazeGame";
 export default function HomePage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("path");
-  const { authenticated, user } = useSession();
+  const { loading, authenticated, user } = useSession();
+
+  useEffect(() => {
+    if (loading || authenticated) return;
+    try {
+      if (!window.sessionStorage.getItem("pylo-welcome-shown")) {
+        window.sessionStorage.setItem("pylo-welcome-shown", "1");
+        setDialogOpen(true);
+      }
+    } catch {
+      setDialogOpen(true);
+    }
+  }, [loading, authenticated]);
 
   return (
     <div className="min-h-screen text-ink">

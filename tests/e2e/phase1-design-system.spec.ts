@@ -121,7 +121,10 @@ test("interactive components: Dialog, Tabs, ThemeToggle work via UI", async ({
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/", { waitUntil: "networkidle" });
 
-  // Open & close Dialog
+  // Welcome Dialog opens automatically for logged-out visitors, closes with Escape, and re-opens via Preview Dialog
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
   await page.getByRole("button", { name: "Preview Dialog" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
