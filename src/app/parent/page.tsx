@@ -6,6 +6,7 @@ import {
   BookOpen,
   Download,
   Flame,
+  KeyRound,
   Lock,
   LogOut,
   ShieldCheck,
@@ -48,10 +49,13 @@ export default function ParentDashboardPage() {
     sampleParentChildren[0].id,
   );
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [resetPinOpen, setResetPinOpen] = useState(false);
+  const [resetPinValue, setResetPinValue] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
 
   // Parent Re-Auth Gate (blocks children from entering /parent!)
   const [parentPinInput, setParentPinInput] = useState("");
+  const [pinLoading, setPinLoading] = useState(false);
   const [reauthOtpSent, setReauthOtpSent] = useState(false);
   const [reauthPreviewCode, setReauthPreviewCode] = useState<string | null>(
     null,
@@ -93,19 +97,24 @@ export default function ParentDashboardPage() {
   const handleVerifyParentPin = async (e: React.FormEvent) => {
     e.preventDefault();
     setReauthError(null);
-    const res = await fetch("/api/auth/parent-pin", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode: "verify", pin: parentPinInput }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setReauthError(data.error || "Wrong Parent PIN.");
+    setPinLoading(true);
+    try {
+      const res = await fetch("/api/auth/parent-pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "verify", pin: parentPinInput }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setReauthError(data.error || "Wrong Parent PIN.");
+        setParentPinInput("");
+        return;
+      }
       setParentPinInput("");
-      return;
+      await loadParentState();
+    } finally {
+      setPinLoading(false);
     }
-    setParentPinInput("");
-    await loadParentState();
   };
 
   const handleRequestReauthOtp = async () => {
@@ -177,39 +186,48 @@ export default function ParentDashboardPage() {
               4-digit Parent PIN or verify with a 6-digit email code.
             </p>
 
-            {session.hasParentPin && (
-              <form
-                onSubmit={handleVerifyParentPin}
-                className="space-y-3 pb-4 border-b-2 border-outline-subtle"
+            {/* Always show Parent 4-Digit PIN unlock box (keyboard + Enter supported!) */}
+            <form
+              onSubmit={handleVerifyParentPin}
+              className="space-y-3 pb-4 border-b-2 border-outline-subtle"
+            >
+              <label
+                htmlFor="unlock-parent-pin"
+                className="block text-sm font-extrabold"
               >
-                <label
-                  htmlFor="unlock-parent-pin"
-                  className="block text-sm font-extrabold"
+                Unlock with 4-Digit Parent PIN
+              </label>
+              <div className="flex flex-wrap gap-2.5">
+                <input
+                  id="unlock-parent-pin"
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  required
+                  disabled={pinLoading}
+                  value={parentPinInput}
+                  onChange={(e) =>
+                    setParentPinInput(
+                      e.target.value.replace(/\D/g, "").slice(0, 4),
+                    )
+                  }
+                  placeholder="••••"
+                  className="w-40 min-h-[48px] px-4 rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline font-mono font-extrabold text-xl tracking-[0.35em] text-center"
+                />
+                <Button
+                  type="submit"
+                  disabled={pinLoading || parentPinInput.length !== 4}
                 >
-                  Unlock with 4-Digit Parent PIN
-                </label>
-                <div className="flex flex-wrap gap-2.5">
-                  <input
-                    id="unlock-parent-pin"
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    required
-                    value={parentPinInput}
-                    onChange={(e) =>
-                      setParentPinInput(
-                        e.target.value.replace(/\D/g, "").slice(0, 4),
-                      )
-                    }
-                    placeholder="••••"
-                    className="w-40 min-h-[48px] px-4 rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline font-mono font-extrabold text-xl tracking-[0.35em] text-center"
-                  />
-                  <Button type="submit" disabled={parentPinInput.length !== 4}>
-                    Unlock with PIN
-                  </Button>
-                </div>
-              </form>
-            )}
+                  {pinLoading ? "Checking…" : "Unlock with PIN"}
+                </Button>
+              </div>
+              {!session.hasParentPin && (
+                <p className="text-xs font-semibold text-ink-muted">
+                  Haven&apos;t set a Parent PIN yet? Use the 6-digit email code
+                  below.
+                </p>
+              )}
+            </form>
 
             {!reauthOtpSent ? (
               <div className="flex flex-wrap gap-3">
@@ -597,6 +615,16 @@ export default function ParentDashboardPage() {
           )}
 
           <div className="flex flex-wrap gap-3">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setResetPinValue("");
+                setResetPinOpen(true);
+              }}
+            >
+              <KeyRound className="w-4 h-4" aria-hidden="true" />
+              Reset {child.nickname}&apos;s PIN
+            </Button>
             <Button variant="secondary" onClick={handleExport}>
               <Download className="w-4 h-4" aria-hidden="true" />
               Export Family Data
@@ -617,6 +645,61 @@ export default function ParentDashboardPage() {
           </div>
         </Card>
       </main>
+
+      <Dialog
+        open={resetPinOpen}
+        onClose={() => setResetPinOpen(false)}
+        title={`Reset ${child.nickname}'s 4-Digit PIN`}
+        description="Set a new 4-digit PIN for your child (also clears any PIN lockout)."
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!isLiveUnlocked) {
+              setResetPinOpen(false);
+              setNotice("Sign in as a parent to reset a live child PIN.");
+              return;
+            }
+            const res = await fetch(`/api/children/${child.id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ pin: resetPinValue }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              setNotice(data.error || "Could not reset PIN.");
+              return;
+            }
+            setResetPinOpen(false);
+            setResetPinValue("");
+            setNotice(`Updated ${child.nickname}'s 4-digit PIN cleanly!`);
+          }}
+          className="space-y-4"
+        >
+          <input
+            type="password"
+            inputMode="numeric"
+            pattern="\d{4}"
+            maxLength={4}
+            required
+            value={resetPinValue}
+            onChange={(e) =>
+              setResetPinValue(e.target.value.replace(/\D/g, "").slice(0, 4))
+            }
+            placeholder="New 4-digit PIN"
+            aria-label="New 4-digit child PIN"
+            className="w-full min-h-[48px] px-4 rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline font-mono font-extrabold text-xl tracking-[0.35em]"
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setResetPinOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={resetPinValue.length !== 4}>
+              Save New PIN
+            </Button>
+          </div>
+        </form>
+      </Dialog>
 
       <Dialog
         open={deleteDialogOpen}

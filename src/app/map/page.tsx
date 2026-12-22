@@ -262,7 +262,15 @@ export default function WorldMapPage() {
                               ? "Replay Anytime"
                               : anyUnlocked
                                 ? "Unlocked"
-                                : "Locked"}
+                                : `Locked (Need ≥ ${
+                                    index > 0
+                                      ? CURRICULUM_WORLDS[index - 1].lessonIds.length
+                                      : 1
+                                  } ★ in World ${
+                                    index > 0
+                                      ? CURRICULUM_WORLDS[index - 1].number
+                                      : 1
+                                  })`}
                           </p>
                         </div>
                       </button>
@@ -346,6 +354,11 @@ export default function WorldMapPage() {
                   const isNext = lessonId === nextLessonId;
 
                   if (!unlocked) {
+                    const seqIdx = LESSON_SEQUENCE.indexOf(lessonId);
+                    const prevLesson =
+                      seqIdx > 0
+                        ? LESSONS_BY_ID[LESSON_SEQUENCE[seqIdx - 1]]
+                        : null;
                     return (
                       <li
                         key={lessonId}
@@ -356,7 +369,9 @@ export default function WorldMapPage() {
                             {lesson.title}
                           </p>
                           <p className="text-xs font-semibold text-ink-muted">
-                            Finish the previous lesson to unlock
+                            {prevLesson
+                              ? `Earn at least 1 ★ in "${prevLesson.title}" to unlock`
+                              : "Earn at least 1 ★ in the previous lesson to unlock"}
                           </p>
                         </div>
                         <Lock

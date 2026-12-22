@@ -48,6 +48,7 @@ export default function ProfilesPage() {
   // Unlock child 4-digit PIN modal state
   const [unlockChild, setUnlockChild] = useState<ChildSummary | null>(null);
   const [enteredPin, setEnteredPin] = useState("");
+  const [pinChecking, setPinChecking] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
 
   const loadProfiles = async () => {
@@ -79,8 +80,8 @@ export default function ProfilesPage() {
       setConsentError("Please check both boxes to record parental consent.");
       return;
     }
-    if (parentPinSetup && !/^\d{4}$/.test(parentPinSetup)) {
-      setConsentError("Parent PIN must be exactly 4 digits (e.g. 9876).");
+    if (!/^\d{4}$/.test(parentPinSetup)) {
+      setConsentError("Please set a 4-digit Parent Lock PIN (e.g. 9876).");
       return;
     }
     const res = await fetch("/api/consent", {
@@ -90,7 +91,7 @@ export default function ProfilesPage() {
         isParentOrGuardian: true,
         agreedToPrivacyNotice: true,
         noticeVersion: "2026-12-v1",
-        ...(parentPinSetup ? { parentPin: parentPinSetup } : {}),
+        parentPin: parentPinSetup,
       }),
     });
     const data = await res.json();
@@ -130,29 +131,36 @@ export default function ProfilesPage() {
   };
 
   const submitUnlockPin = async (pinToVerify: string) => {
-    if (!unlockChild || pinToVerify.length !== 4) return;
+    if (!unlockChild || pinToVerify.length !== 4 || pinChecking) return;
     setPinError(null);
-    const res = await fetch(`/api/children/${unlockChild.id}/pin`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pin: pinToVerify }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setPinError(data.error || "Wrong 4-digit PIN.");
-      setEnteredPin("");
-      if (res.status === 423) {
-        await loadProfiles();
+    setPinChecking(true);
+    try {
+      const res = await fetch(`/api/children/${unlockChild.id}/pin`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: pinToVerify }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPinError(data.error || "Wrong 4-digit PIN. Please try again.");
+        setEnteredPin("");
+        if (res.status === 423) {
+          await loadProfiles();
+        }
+        return;
       }
-      return;
+      setUnlockChild(null);
+      setEnteredPin("");
+      router.push("/map");
+    } catch {
+      setPinError("Network error while checking PIN. Please try again.");
+    } finally {
+      setPinChecking(false);
     }
-    setUnlockChild(null);
-    setEnteredPin("");
-    router.push("/map");
   };
 
   const handleTapDigit = (digit: string) => {
-    if (enteredPin.length >= 4) return;
+    if (pinChecking || enteredPin.length >= 4) return;
     const next = enteredPin + digit;
     setEnteredPin(next);
     if (next.length === 4) {
@@ -255,6 +263,7 @@ export default function ProfilesPage() {
                   inputMode="numeric"
                   pattern="\d{4}"
                   maxLength={4}
+                  required
                   value={parentPinSetup}
                   onChange={(e) =>
                     setParentPinSetup(
@@ -493,23 +502,45 @@ export default function ProfilesPage() {
         </form>
       </Dialog>
 
-      {/* Child 4-Digit PIN Unlock Modal */}
+      {/* Child 4-Digit PIN Unlock Modal (Supports BOTH keyboard typing + Enter AND on-screen keypad!) */}
       <Dialog
         open={Boolean(unlockChild)}
-        onClose={() => setUnlockChild(null)}
+        onClose={() => {
+          if (!pinChecking) setUnlockChild(null);
+        }}
         title={unlockChild ? `Hi ${unlockChild.nickname}!` : "Enter PIN"}
-        description="Enter your 4-digit PIN to open your Adventure Map."
+        description="Type your 4-digit PIN on the keyboard (press Enter) or tap the keypad."
       >
-        <div className="space-y-4">
-          <div className="flex justify-center gap-3 py-1" aria-label="PIN digits">
-            {[0, 1, 2, 3].map((idx) => (
-              <span
-                key={idx}
-                className={`w-5 h-5 rounded-full border-2 border-outline ${
-                  idx < enteredPin.length ? "bg-primary" : "bg-surface-alt"
-                }`}
-              />
-            ))}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitUnlockPin(enteredPin);
+          }}
+          className="space-y-4"
+        >
+          <div className="max-w-[220px] mx-auto">
+            <label htmlFor="child-unlock-pin-input" className="sr-only">
+              4-digit child PIN
+            </label>
+            <input
+              id="child-unlock-pin-input"
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              autoFocus
+              disabled={pinChecking}
+              value={enteredPin}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, "").slice(0, 4);
+                setEnteredPin(digits);
+                setPinError(null);
+                if (digits.length === 4) {
+                  void submitUnlockPin(digits);
+                }
+              }}
+              placeholder="••••"
+              className="w-full min-h-[52px] px-4 rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline font-mono font-extrabold text-2xl tracking-[0.45em] text-center"
+            />
           </div>
 
           <div className="grid grid-cols-3 gap-2.5 max-w-[260px] mx-auto">
@@ -517,35 +548,51 @@ export default function ProfilesPage() {
               <button
                 key={digit}
                 type="button"
+                disabled={pinChecking}
                 onClick={() => handleTapDigit(digit)}
-                className="min-h-[54px] rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline storybook-btn font-display font-extrabold text-xl cursor-pointer"
+                className="min-h-[54px] rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline storybook-btn font-display font-extrabold text-xl cursor-pointer disabled:opacity-50"
               >
                 {digit}
               </button>
             ))}
             <button
               type="button"
-              onClick={() => setEnteredPin("")}
+              disabled={pinChecking}
+              onClick={() => {
+                setEnteredPin("");
+                setPinError(null);
+              }}
               className="min-h-[54px] rounded-[var(--radius-md)] bg-surface border-2 border-outline font-display font-extrabold text-sm cursor-pointer"
             >
               Clear
             </button>
             <button
               type="button"
+              disabled={pinChecking}
               onClick={() => handleTapDigit("0")}
-              className="min-h-[54px] rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline storybook-btn font-display font-extrabold text-xl cursor-pointer"
+              className="min-h-[54px] rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline storybook-btn font-display font-extrabold text-xl cursor-pointer disabled:opacity-50"
             >
               0
             </button>
             <button
               type="button"
               aria-label="Backspace"
+              disabled={pinChecking}
               onClick={() => setEnteredPin((prev) => prev.slice(0, -1))}
               className="min-h-[54px] rounded-[var(--radius-md)] bg-surface border-2 border-outline flex items-center justify-center cursor-pointer"
             >
               <Delete className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
+
+          {pinChecking && (
+            <p
+              role="status"
+              className="p-2.5 rounded-[var(--radius-sm)] bg-info-bg border-2 border-primary text-sm font-extrabold text-center"
+            >
+              Checking PIN…
+            </p>
+          )}
 
           {pinError && (
             <p
@@ -555,7 +602,16 @@ export default function ProfilesPage() {
               {pinError}
             </p>
           )}
-        </div>
+
+          <div className="flex justify-center">
+            <Button
+              type="submit"
+              disabled={pinChecking || enteredPin.length !== 4}
+            >
+              {pinChecking ? "Unlocking…" : "Unlock Profile"}
+            </Button>
+          </div>
+        </form>
       </Dialog>
     </div>
   );

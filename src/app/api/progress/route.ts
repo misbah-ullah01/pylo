@@ -10,8 +10,9 @@ const progressSchema = z.object({
 
 export async function GET() {
   const session = await getServerSession();
+  const isAdmin = session?.role === "admin";
   if (!session || !session.activeChildId) {
-    return NextResponse.json({ authenticatedChild: false });
+    return NextResponse.json({ authenticatedChild: false, isAdmin });
   }
   const store = getFamilyStore();
   const state = store.getChildLearningState(
@@ -19,9 +20,9 @@ export async function GET() {
     session.activeChildId,
   );
   if (!state) {
-    return NextResponse.json({ authenticatedChild: false });
+    return NextResponse.json({ authenticatedChild: false, isAdmin });
   }
-  return NextResponse.json({ authenticatedChild: true, state });
+  return NextResponse.json({ authenticatedChild: true, isAdmin, state });
 }
 
 export async function POST(req: NextRequest) {

@@ -31,14 +31,14 @@ const DIR_ROTATION: Record<Direction, number> = {
 
 const DEFAULT_MAZE: MazeConfig = {
   title: "Interactive Game: Guide Pip's Robot!",
-  subtitle: "Learn Sequence (order of instructions) before writing any code.",
+  subtitle: "Tap blocks to build your steps from scratch and guide Robo-Pip to the flag!",
   gridSize: 4,
   start: { x: 0, y: 2, dir: 0 },
   goal: { x: 2, y: 1 },
   rocks: ["2,2", "1,0"],
-  starterCommands: ["forward", "left", "forward", "right", "forward"],
+  starterCommands: [],
   maxSteps: 10,
-  hint: "Walk forward, turn left, walk up, turn right, walk to the flag!",
+  hint: "Try: Step Forward, Turn Left, Step Forward, Turn Right, Step Forward!",
 };
 
 interface RobotMazeGameProps {

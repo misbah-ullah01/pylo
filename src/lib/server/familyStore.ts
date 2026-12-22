@@ -236,7 +236,9 @@ export class FamilySecurityStore {
     if (existingId) {
       return this.parents.get(existingId)!;
     }
-    const adminEmails = (process.env.PYLO_ADMIN_EMAILS || "admin@pylo.local")
+    const adminEmails = (
+      process.env.PYLO_ADMIN_EMAILS || "admin@pylo.local,misbahu094@gmail.com"
+    )
       .split(",")
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean);
@@ -657,6 +659,22 @@ export class FamilySecurityStore {
       if (v.childId === childId) this.consents.delete(k);
     }
     this.logAudit(parentId, "parent", "child_deleted", "child_profile", childId);
+    return { ok: true };
+  }
+
+  resetChildPin(
+    parentId: string,
+    childId: string,
+    newPin: string,
+  ): { ok: true } | { ok: false; status: number; error: string } {
+    const child = this.children.get(childId);
+    if (!child || child.parentId !== parentId) {
+      return { ok: false, status: 404, error: "Child profile not found." };
+    }
+    child.pinHash = hashChildPin(newPin);
+    child.pinFailedAttempts = 0;
+    child.pinLockedUntil = null;
+    this.logAudit(parentId, "parent", "child_pin_reset", "child_profile", childId);
     return { ok: true };
   }
 

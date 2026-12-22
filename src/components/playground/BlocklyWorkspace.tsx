@@ -266,12 +266,14 @@ interface BlocklyWorkspaceProps {
   onCodeChange: (pythonCode: string) => void;
   savedWorkspaceJson?: string | null;
   onWorkspaceJsonChange?: (json: string) => void;
+  isFullScreen?: boolean;
 }
 
 export function BlocklyWorkspace({
   onCodeChange,
   savedWorkspaceJson,
   onWorkspaceJsonChange,
+  isFullScreen = false,
 }: BlocklyWorkspaceProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
@@ -362,9 +364,18 @@ export function BlocklyWorkspace({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (workspaceRef.current) {
+      const id = requestAnimationFrame(() => {
+        if (workspaceRef.current) Blockly.svgResize(workspaceRef.current);
+      });
+      return () => cancelAnimationFrame(id);
+    }
+  }, [isFullScreen]);
+
   return (
-    <div className="space-y-2">
-      <div className="px-3.5 py-2 rounded-[var(--radius-md)] bg-gold-bg border-2 border-outline text-xs sm:text-sm font-extrabold text-ink flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-2 h-full flex flex-col">
+      <div className="px-3.5 py-2 rounded-[var(--radius-md)] bg-gold-bg border-2 border-outline text-xs sm:text-sm font-extrabold text-ink flex flex-wrap items-center justify-between gap-2 shrink-0">
         <span>
           Pick a colourful category on the left, snap blocks together like puzzle
           pieces, and press <strong>Run</strong>!
@@ -372,7 +383,11 @@ export function BlocklyWorkspace({
       </div>
       <div
         ref={containerRef}
-        className="w-full h-[380px] sm:h-[430px] rounded-[var(--radius-lg)] overflow-hidden border-[2.5px] border-outline shadow-[var(--shadow-chunky)] bg-[#fffdf7]"
+        className={`w-full rounded-[var(--radius-lg)] overflow-hidden border-[2.5px] border-outline shadow-[var(--shadow-chunky)] bg-[#fffdf7] ${
+          isFullScreen
+            ? "flex-1 min-h-[70vh]"
+            : "h-[520px] lg:h-[calc(100vh-280px)] min-h-[440px]"
+        }`}
         data-testid="blockly-workspace"
         aria-label="Blockly visual blocks workspace"
       />

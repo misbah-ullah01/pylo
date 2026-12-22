@@ -251,6 +251,13 @@ h4,
   animation: pulse-ring 2.6s ease-in-out infinite;
 }
 
+/* Hide Blockly's floating flyout/workspace scrollbars so no grey bar ever sticks in the middle */
+.blocklyFlyoutScrollbar,
+.blocklyScrollbarVertical,
+.blocklyScrollbarHorizontal {
+  display: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -134,12 +134,6 @@ test("Studio Blocks: Blockly workspace is default tab, generates live Python, an
 
   // Blocks + Live Python is already open by default!
   await expect(page.getByTestId("blockly-workspace")).toBeVisible();
-  await expect(page.getByTestId("blockly-live-python")).toContainText(
-    "turtle.forward(70)",
-  );
-  await expect(page.getByTestId("blockly-live-python")).toContainText(
-    "Square garden ready!",
-  );
 
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByTestId("console-stdout")).toContainText(
@@ -147,6 +141,12 @@ test("Studio Blocks: Blockly workspace is default tab, generates live Python, an
     { timeout: 15000 },
   );
   await expect(page.getByTestId("turtle-line")).toHaveCount(4);
+
+  // Separate Python Code tab shows the live generated Python from Blocks
+  await page.getByRole("tab", { name: "Python Code" }).click();
+  await expect(page.getByTestId("blockly-live-python")).toContainText(
+    "turtle.forward(70)",
+  );
 });
 
 test("Curriculum & Map Replay: fresh visitor starts at 0 stars, completes Lesson 1 to unlock Lesson 2, and can replay Lesson 1", async ({

@@ -2,10 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ShieldAlert, ShieldCheck } from "lucide-react";
+import { BookOpen, ShieldAlert, ShieldCheck } from "lucide-react";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { CURRICULUM_WORLDS, LESSONS_BY_ID } from "@/data/curriculum";
 
 interface AuditEntry {
   id: number;
@@ -18,6 +19,7 @@ interface AuditEntry {
 export default function AdminPage() {
   const [session, setSession] = useState<{
     authenticated: boolean;
+    email?: string;
     role?: string;
     mfaVerified?: boolean;
   } | null>(null);
@@ -63,16 +65,16 @@ export default function AdminPage() {
     <div className="min-h-screen text-ink">
       <AppHeader />
 
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         <Card className="space-y-4">
           <div className="flex items-center gap-3">
             <ShieldCheck className="w-7 h-7 text-primary" aria-hidden="true" />
             <div>
               <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-                MFA Protected
+                MFA Protected • Admin Content Review
               </p>
               <h1 className="text-2xl sm:text-3xl font-display font-extrabold">
-                Pylo Admin &amp; Security Audit
+                Pylo Admin &amp; Curriculum Inspector
               </h1>
             </div>
           </div>
@@ -81,7 +83,7 @@ export default function AdminPage() {
             <div className="space-y-3">
               <p className="text-sm font-semibold text-ink-muted">
                 Admin access requires signing in with an authorized admin email
-                and completing Multi-Factor Authentication (MFA).
+                (e.g., <code>misbahu094@gmail.com</code>) and completing MFA.
               </p>
               <Link
                 href="/signup"
@@ -114,28 +116,75 @@ export default function AdminPage() {
               <Button type="submit">Verify MFA</Button>
             </form>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-6">
               <p className="text-sm font-extrabold text-success">
-                Admin MFA active. Audit logs contain zero PII.
+                Admin MFA active ({session.email}). All 10 lessons below are
+                unlocked for direct content inspection.
               </p>
-              <ul className="space-y-2">
-                {logs.length === 0 ? (
-                  <li className="text-sm text-ink-muted">No audit events yet.</li>
-                ) : (
-                  logs.slice(0, 15).map((entry) => (
-                    <li
-                      key={entry.id}
-                      className="p-3 rounded-[var(--radius-sm)] bg-surface-alt border border-outline-subtle flex flex-wrap justify-between gap-2 text-xs font-mono"
-                    >
-                      <span>
-                        [{entry.actorRole}] <strong>{entry.action}</strong> (
-                        {entry.targetType})
-                      </span>
-                      <span className="text-ink-muted">{entry.createdAt}</span>
+
+              {/* Direct access to all curriculum modules & lessons */}
+              <div className="space-y-4">
+                <h2 className="text-xl font-display font-extrabold flex items-center gap-2">
+                  <BookOpen className="w-5 h-5 text-primary" aria-hidden="true" />
+                  All Modules &amp; Lessons (Unrestricted Admin Preview)
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {CURRICULUM_WORLDS.map((world) => (
+                    <Card key={world.id} tone="alt" className="space-y-3">
+                      <div>
+                        <p className="text-xs font-extrabold uppercase text-ink-muted">
+                          World {world.number} • {world.mode}
+                        </p>
+                        <h3 className="text-lg font-display font-extrabold">
+                          {world.title}
+                        </h3>
+                      </div>
+                      <ul className="space-y-2">
+                        {world.lessonIds.map((id) => {
+                          const lesson = LESSONS_BY_ID[id];
+                          return (
+                            <li key={id}>
+                              <Link
+                                href={`/lesson/${id}`}
+                                className="block min-h-[44px] p-2.5 rounded-[var(--radius-sm)] bg-surface border-2 border-outline-subtle hover:border-primary text-xs font-extrabold"
+                              >
+                                {lesson.orderLabel}: {lesson.title}
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+
+              {/* PII-free Audit Log */}
+              <div className="space-y-2.5">
+                <h2 className="text-xl font-display font-extrabold">
+                  Security Audit Log (Zero PII)
+                </h2>
+                <ul className="space-y-2">
+                  {logs.length === 0 ? (
+                    <li className="text-sm text-ink-muted">
+                      No audit events yet.
                     </li>
-                  ))
-                )}
-              </ul>
+                  ) : (
+                    logs.slice(0, 15).map((entry) => (
+                      <li
+                        key={entry.id}
+                        className="p-3 rounded-[var(--radius-sm)] bg-surface-alt border border-outline-subtle flex flex-wrap justify-between gap-2 text-xs font-mono"
+                      >
+                        <span>
+                          [{entry.actorRole}] <strong>{entry.action}</strong> (
+                          {entry.targetType})
+                        </span>
+                        <span className="text-ink-muted">{entry.createdAt}</span>
+                      </li>
+                    ))
+                  )}
+                </ul>
+              </div>
             </div>
           )}
         </Card>

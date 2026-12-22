@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Award,
   BookOpen,
   Code2,
   Compass,
@@ -30,14 +31,15 @@ interface HeaderSession {
 const desktopNav = [
   { href: "/", label: "Home", icon: Home },
   { href: "/map", label: "World Map", icon: Compass },
+  { href: "/dashboard", label: "Dashboard", icon: Award },
   { href: "/lesson/w01-l01", label: "Lessons", icon: BookOpen },
   { href: "/studio", label: "Playground", icon: Code2 },
   { href: "/profiles", label: "Profiles", icon: Users },
 ];
 
 const mobileNav = [
-  { href: "/", shortLabel: "Home", icon: Home },
   { href: "/map", shortLabel: "Map", icon: Compass },
+  { href: "/dashboard", shortLabel: "Stats", icon: Award },
   { href: "/lesson/w01-l01", shortLabel: "Learn", icon: BookOpen },
   { href: "/studio", shortLabel: "Studio", icon: Code2 },
   { href: "/profiles", shortLabel: "Family", icon: Users },

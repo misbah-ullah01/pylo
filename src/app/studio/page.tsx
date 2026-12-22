@@ -2,7 +2,17 @@
 
 import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { Play, RotateCcw, Save, Sparkles, Square } from "lucide-react";
+import {
+  Maximize2,
+  Minimize2,
+  PanelRightClose,
+  PanelRightOpen,
+  Play,
+  RotateCcw,
+  Save,
+  Sparkles,
+  Square,
+} from "lucide-react";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -26,7 +36,7 @@ const BlocklyWorkspace = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-[360px] rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline flex items-center justify-center font-display font-bold">
+      <div className="h-[460px] rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline flex items-center justify-center font-display font-bold">
         Loading Blocks…
       </div>
     ),
@@ -86,6 +96,8 @@ export default function PlaygroundPage() {
   const [blocksPythonCode, setBlocksPythonCode] = useState("");
   const [savedBlocksJson, setSavedBlocksJson] = useState<string | null>(null);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
+  const [isFullScreen, setIsFullScreen] = useState(false);
+  const [showOutputWidget, setShowOutputWidget] = useState(true);
 
   const { state: runner, runCode, stop, submitInput, clearOutput } =
     usePyodideRunner();
@@ -116,25 +128,39 @@ export default function PlaygroundPage() {
     runner.status === "running" || runner.status === "waiting-input";
 
   return (
-    <div className="min-h-screen text-ink">
-      <AppHeader />
+    <div
+      className={
+        isFullScreen
+          ? "fixed inset-0 z-50 bg-canvas text-ink overflow-y-auto flex flex-col"
+          : "min-h-screen text-ink"
+      }
+    >
+      {!isFullScreen && <AppHeader />}
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <main
+        className={`w-full mx-auto px-4 sm:px-6 py-5 space-y-4 flex-1 flex flex-col ${
+          isFullScreen ? "max-w-none" : "max-w-[1440px]"
+        }`}
+      >
+        {/* Top Action Bar */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
               Private Creative Studio • Runs 100% in your browser • Draft saved
-              locally for 30 days
+              for 30 days
             </p>
             <h1 className="text-2xl sm:text-3xl font-display font-extrabold">
               Pylo Playground
             </h1>
           </div>
 
-          <div className="flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="success"
-              onClick={() => runCode(activeCode)}
+              onClick={() => {
+                setShowOutputWidget(true);
+                runCode(activeCode);
+              }}
               disabled={runner.status === "loading" || isBusy}
             >
               <Play className="w-4 h-4 fill-current" aria-hidden="true" />
@@ -146,13 +172,35 @@ export default function PlaygroundPage() {
             </Button>
             <Button
               variant="secondary"
+              onClick={() => setShowOutputWidget((prev) => !prev)}
+            >
+              {showOutputWidget ? (
+                <PanelRightClose className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <PanelRightOpen className="w-4 h-4" aria-hidden="true" />
+              )}
+              {showOutputWidget ? "Hide Output" : "Output Widget"}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setIsFullScreen((prev) => !prev)}
+            >
+              {isFullScreen ? (
+                <Minimize2 className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="w-4 h-4" aria-hidden="true" />
+              )}
+              {isFullScreen ? "Exit Full Screen" : "Full Screen"}
+            </Button>
+            <Button
+              variant="secondary"
               onClick={() => {
                 saveDraft(PYTHON_DRAFT_SCOPE, pythonCode);
                 setDraftNotice("Saved locally in this browser for 30 days.");
               }}
             >
               <Save className="w-4 h-4" aria-hidden="true" />
-              Save Draft
+              Save
             </Button>
             <Button
               variant="ghost"
@@ -169,40 +217,48 @@ export default function PlaygroundPage() {
           </div>
         </div>
 
-        {/* Fun One-Click Interactive Presets */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-ink-muted mr-1">
-            <Sparkles className="w-4 h-4 text-gold" aria-hidden="true" />
-            Try an Idea:
-          </span>
-          {STUDIO_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => {
-                setMode("python");
-                handlePythonChange(preset.code);
-                setDraftNotice(`Loaded "${preset.label}" — press Run to try it!`);
-              }}
-              className="min-h-[44px] px-3.5 rounded-full bg-surface text-ink border-2 border-outline storybook-btn font-display font-extrabold text-xs sm:text-sm cursor-pointer"
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
+        {/* One-Click Presets */}
+        {!isFullScreen && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-ink-muted mr-1">
+              <Sparkles className="w-4 h-4 text-gold" aria-hidden="true" />
+              Try an Idea:
+            </span>
+            {STUDIO_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => {
+                  setMode("python");
+                  handlePythonChange(preset.code);
+                  setDraftNotice(
+                    `Loaded "${preset.label}" — press Run to try it!`,
+                  );
+                }}
+                className="min-h-[44px] px-3.5 rounded-full bg-surface text-ink border-2 border-outline storybook-btn font-display font-extrabold text-xs sm:text-sm cursor-pointer"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {draftNotice && (
           <p
             role="status"
-            className="text-xs font-extrabold px-3.5 py-2 rounded-[var(--radius-sm)] bg-success-bg border-2 border-success text-ink inline-block"
+            className="text-xs font-extrabold px-3.5 py-2 rounded-[var(--radius-sm)] bg-success-bg border-2 border-success text-ink self-start"
           >
             {draftNotice}
           </p>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Workspace */}
-          <div className="lg:col-span-7">
+        {/* Scalable Workspace + Toggleable Output Widget */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start flex-1">
+          <div
+            className={
+              showOutputWidget ? "lg:col-span-8" : "lg:col-span-12"
+            }
+          >
             <Tabs
               ariaLabel="Coding mode"
               activeId={mode}
@@ -212,30 +268,56 @@ export default function PlaygroundPage() {
                   id: "blocks",
                   label: "Blocks + Live Python",
                   content: (
+                    <BlocklyWorkspace
+                      onCodeChange={setBlocksPythonCode}
+                      savedWorkspaceJson={savedBlocksJson}
+                      onWorkspaceJsonChange={handleBlocksJsonChange}
+                      isFullScreen={isFullScreen}
+                    />
+                  ),
+                },
+                {
+                  id: "python",
+                  label: "Python Code",
+                  content: (
                     <div className="space-y-4">
-                      <BlocklyWorkspace
-                        onCodeChange={setBlocksPythonCode}
-                        savedWorkspaceJson={savedBlocksJson}
-                        onWorkspaceJsonChange={handleBlocksJsonChange}
-                      />
                       <Card padded={false} className="overflow-hidden">
-                        <div className="flex items-center justify-between px-4 py-2 bg-surface-alt border-b-2 border-outline">
-                          <span className="font-display font-extrabold text-xs">
-                            Live Generated Python (Read-Only)
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-surface-alt border-b-2 border-outline">
+                          <span className="font-mono font-bold text-xs px-2.5 py-0.5 rounded-full bg-surface border border-outline">
+                            garden_sketch.py
                           </span>
-                          <Button
-                            variant="secondary"
-                            className="text-xs px-3 py-1"
-                            onClick={() => {
-                              handlePythonChange(blocksPythonCode);
-                              setMode("python");
-                              setDraftNotice(
-                                "Copied blocks Python into the Python editor!",
-                              );
-                            }}
-                          >
-                            Edit as Python
-                          </Button>
+                          <div className="flex items-center gap-2">
+                            {blocksPythonCode.trim() && (
+                              <Button
+                                variant="secondary"
+                                className="text-xs px-3 py-1"
+                                onClick={() => {
+                                  handlePythonChange(blocksPythonCode);
+                                  setDraftNotice(
+                                    "Copied your Blocks Python into the editor!",
+                                  );
+                                }}
+                              >
+                                Import From Blocks
+                              </Button>
+                            )}
+                            <span className="text-xs font-extrabold text-ink-muted">
+                              5s limit • 10k char cap
+                            </span>
+                          </div>
+                        </div>
+                        <CodeEditor
+                          value={pythonCode}
+                          onChange={handlePythonChange}
+                          errorLine={runner.error?.lineNumber ?? null}
+                          ariaLabel="Playground Python editor"
+                          minHeight={isFullScreen ? "480px" : "340px"}
+                        />
+                      </Card>
+
+                      <Card padded={false} className="overflow-hidden">
+                        <div className="px-4 py-2 bg-surface-alt border-b-2 border-outline font-display font-extrabold text-xs">
+                          Live Python Generated by Your Blocks (Read-Only)
                         </div>
                         <pre
                           tabIndex={0}
@@ -244,54 +326,36 @@ export default function PlaygroundPage() {
                         >
                           <code>
                             {blocksPythonCode.trim() ||
-                              "# Drag blocks above to see Python code here!"}
+                              "# Snap blocks in the Blocks tab to see live Python here!"}
                           </code>
                         </pre>
                       </Card>
                     </div>
                   ),
                 },
-                {
-                  id: "python",
-                  label: "Python Code",
-                  content: (
-                    <Card padded={false} className="overflow-hidden">
-                      <div className="flex items-center justify-between px-4 py-2.5 bg-surface-alt border-b-2 border-outline">
-                        <span className="font-mono font-bold text-xs px-2.5 py-0.5 rounded-full bg-surface border border-outline">
-                          garden_sketch.py
-                        </span>
-                        <span className="text-xs font-extrabold text-ink-muted">
-                          5s limit • 10k char output cap
-                        </span>
-                      </div>
-                      <CodeEditor
-                        value={pythonCode}
-                        onChange={handlePythonChange}
-                        errorLine={runner.error?.lineNumber ?? null}
-                        ariaLabel="Playground Python editor"
-                        minHeight="280px"
-                      />
-                    </Card>
-                  ),
-                },
               ]}
             />
           </div>
 
-          {/* Drawing Canvas + Interactive Console */}
-          <div className="lg:col-span-5 space-y-4">
-            <Card className="space-y-3">
-              <h2 className="text-lg font-display font-extrabold">
-                Turtle Canvas
-              </h2>
-              <TurtleCanvas commands={runner.turtleCommands} />
-            </Card>
+          {/* Dockable Output & Turtle Widget */}
+          {showOutputWidget && (
+            <aside
+              aria-label="Output widget"
+              className="lg:col-span-4 space-y-4"
+            >
+              <Card className="space-y-3">
+                <h2 className="text-lg font-display font-extrabold">
+                  Turtle Canvas
+                </h2>
+                <TurtleCanvas commands={runner.turtleCommands} />
+              </Card>
 
-            <InteractiveConsole
-              runner={runner}
-              onSubmitInput={submitInput}
-            />
-          </div>
+              <InteractiveConsole
+                runner={runner}
+                onSubmitInput={submitInput}
+              />
+            </aside>
+          )}
         </div>
       </main>
     </div>

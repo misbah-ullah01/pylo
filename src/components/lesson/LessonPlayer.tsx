@@ -64,6 +64,7 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
   const [learning, setLearning] = useState<ChildLearningState>(
     createEmptyLearningState,
   );
+  const [isAdmin, setIsAdmin] = useState(false);
   const [progressLoaded, setProgressLoaded] = useState(false);
 
   const [stageIdx, setStageIdx] = useState(0);
@@ -99,6 +100,7 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!active) return;
+        setIsAdmin(Boolean(data?.isAdmin));
         if (data?.authenticatedChild && data.state) {
           setLearning(data.state);
         } else {
@@ -179,7 +181,7 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
   ]);
 
   const unlocked =
-    !progressLoaded || isLessonUnlocked(lesson.id, learning.completed);
+    !progressLoaded || isAdmin || isLessonUnlocked(lesson.id, learning.completed);
 
   const currentStage = stages[stageIdx] ?? stages[0];
   const isBusy =
