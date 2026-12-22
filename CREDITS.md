@@ -11,4 +11,6 @@ All lessons, stories, art, mascot designs, and characters in Pylo are original w
 
 ## Third-Party Libraries & Assets
 
-*(None installed yet in Phase 0. Record every third-party font, icon set, sound, image, or library with licence details as phases progress.)*
+- **Baloo 2** & **Nunito** fonts — Google Fonts (SIL Open Font License 1.1), loaded and self-hosted via `next/font/google`.
+- **Lucide Icons** (`lucide-react@1.95.0`) — ISC License (`https://lucide.dev`).
+- **Pip the Snow Leopard Cub** — Original SVG mascot illustration created for Pylo.

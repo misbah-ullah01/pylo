@@ -1,14 +1,25 @@
 # Pylo — Phase 0 Plan
 
-> **Status:** Draft awaiting owner answers and approval.
+> **Status:** Approved by owner (Phase 0 complete; owner decisions recorded in `DECISIONS.md` ADR-004).
 > **Source brief:** [docs/BRIEF.md](docs/BRIEF.md)
 > **Wireframes:** [docs/wireframes.md](docs/wireframes.md)
 
 ---
 
-## 1. Open Questions for the Owner
+## 1. Owner Decisions (Locked)
 
-Before starting Phase 1 (Design system), please answer the following decisions:
+Owner answers from Phase 0 review (also logged in `DECISIONS.md` ADR-004):
+- **Free or paid:** Free for now (non-commercial; Vercel Hobby eligible).
+- **Language:** English only in v1.
+- **Setting:** Home use.
+- **Connectivity:** Online so progress is saved online.
+- **Final name:** **Pylo**.
+- **Monthly budget:** $0 (free tiers only).
+- **Saved code retention:** No child code saved on the server (`attempts` stores only results); editor/canvas code drafts are saved locally in the browser for **30 days**.
+- **Mascot:** **Pip** the baby snow leopard cub (original SVG mascot, 5 expressions).
+
+<details>
+<summary>Original Phase 0 questions (resolved)</summary>
 
 1. **Free or paid?**
    - *Note:* Vercel's Hobby plan is strictly non-commercial. If Pylo will charge money (now or soon), we must budget for Vercel Pro. Payments are out of scope for v1 regardless (Brief §B).
@@ -26,6 +37,8 @@ Before starting Phase 1 (Design system), please answer the following decisions:
    - How long should `attempts.code` and private `/studio` sketches be retained before automatic pruning (e.g., **180 days**, **1 year**, or until the parent deletes the child profile)?
 8. **Mascot concept** *(for Phase 1)*:
    - Do you have a preference for our original companion mascot (e.g., a friendly markhor, snow leopard cub, robotic firefly, or red panda)?
+
+</details>
 
 ---
 
@@ -169,7 +182,7 @@ erDiagram
 | `parents` | `id uuid PK` (= `auth.users.id`), `role text default 'parent' check (role in ('parent','admin'))`, `created_at timestamptz not null` | Parent can `SELECT` own row only (`id = auth.uid()`). Created server-side on first verified login. |
 | `child_profiles` | `id uuid PK`, `parent_id uuid FK -> parents(id) on delete cascade`, `nickname text not null check (char_length(nickname) between 1 and 24)`, `avatar text not null`, `grade smallint not null check (grade between 4 and 7)`, `pin_hash text not null`, `pin_failed_attempts smallint default 0`, `pin_locked_until timestamptz`, `timezone text not null default 'Asia/Karachi'`, `created_at timestamptz not null` | Parent can `SELECT` own children (`parent_id = auth.uid()`). Mutations go through server actions that verify consent, hash PINs (Argon2id/scrypt), and enforce lockout. `pin_hash` is never selected into client payloads. |
 | `consents` | `id uuid PK`, `parent_id uuid FK -> parents(id) on delete cascade`, `child_id uuid FK -> child_profiles(id) on delete cascade`, `notice_version text not null`, `method text not null`, `given_at timestamptz not null`, `withdrawn_at timestamptz` | Parent can `SELECT` own rows. Inserts/withdrawals handled server-side and logged to `audit_log`. |
-| `attempts` | `id uuid PK`, `child_id uuid FK -> child_profiles(id) on delete cascade`, `exercise_id text FK -> exercises(id)`, `content_version text FK -> content_versions(version)`, `code text not null check (char_length(code) <= 20000)`, `passed boolean not null`, `hints_used smallint not null default 0`, `created_at timestamptz not null`, `expires_at timestamptz not null` | Parent can `SELECT` attempts for own children. Inserts are server-only after verifying `child_id` ownership and prerequisite unlock. Scheduled job prunes expired `code` per retention policy. |
+| `attempts` | `id uuid PK`, `child_id uuid FK -> child_profiles(id) on delete cascade`, `exercise_id text FK -> exercises(id)`, `content_version text FK -> content_versions(version)`, `passed boolean not null`, `hints_used smallint not null default 0`, `created_at timestamptz not null` | Parent can `SELECT` attempts for own children. Inserts are server-only after verifying `child_id` ownership and prerequisite unlock. **No child code is stored on the server** per owner decision; editor/canvas drafts are stored locally in the browser for 30 days. |
 | `progress` | `child_id uuid FK -> child_profiles(id) on delete cascade`, `exercise_id text FK -> exercises(id)`, `stars smallint not null check (stars between 0 and 3)`, `completed_at timestamptz not null`, `PRIMARY KEY (child_id, exercise_id)` | Parent can `SELECT` own children's progress. **No client `INSERT`/`UPDATE`/`DELETE`**; server-only upsert keeping `GREATEST(existing.stars, new.stars)`. |
 | `streaks` | `child_id uuid PK FK -> child_profiles(id) on delete cascade`, `current int not null default 0`, `longest int not null default 0`, `last_active_date date`, `freezes smallint not null default 1`, `rest_days_used smallint not null default 0` | Parent can `SELECT` own children's streaks. Server-only updates using `child_profiles.timezone`. |
 | `rewards` | `child_id uuid FK -> child_profiles(id) on delete cascade`, `reward_id text not null`, `earned_at timestamptz not null`, `PRIMARY KEY (child_id, reward_id)` | Parent can `SELECT` own children's rewards. Server-only inserts when star/streak/world milestones are met. |

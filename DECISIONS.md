@@ -35,3 +35,29 @@ Record every architectural, product, and library decision here. Before using a l
   - Propose hosting the Pyodide runner inside a dedicated sandboxed `<iframe sandbox="allow-scripts">` served from a separate, cookieless origin (or opaque origin) that spawns the Pyodide Web Worker and communicates with the parent app strictly via `postMessage` (with strict message schema validation).
   - Verify COOP/COEP (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`) compatibility with fonts, CAPTCHA, and Supabase Auth in Phase 2 before locking the implementation.
 - **Verification:** Assumed — requires official doc checks and browser prototyping in Phase 2.
+
+## ADR-004: Owner Product Decisions & 30-Day Local Code Drafts (Phase 0)
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Context:** Owner answered all Phase 0 product questions.
+- **Decision:**
+  - Product name: **Pylo**; **free**, **English-only**, **home** use, **online** progress saving, **\$0** budget (free tiers only).
+  - Server `attempts` table stores only outcomes (`passed`, `hints_used`, `content_version`, `created_at`), never child source code.
+  - Child code written in lesson editors and `/studio` is persisted locally in the browser with a **30-day TTL** (auto-pruned after 30 days).
+  - Companion mascot: **Pip**, an original baby snow leopard cub (4+ expressions).
+- **Verification:** Confirmed directly by owner in conversation.
+
+## ADR-005: Phase 1 Core Stack & Pinned Versions
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Context:** Phase 1 requires Next.js + TypeScript + Tailwind CSS + Playwright + axe-core with Baloo 2 and Nunito fonts and deliberate light/dark modes.
+- **Pinned versions & official docs consulted:**
+  - `next@16.5.3`, `react@19.3.1`, `react-dom@19.3.1` — `https://nextjs.org/docs` (App Router, `next/font/google`)
+  - `tailwindcss@4.3.5`, `@tailwindcss/postcss@4.3.5`, `postcss@8.5.35` — `https://tailwindcss.com/docs` (CSS-first `@import "tailwindcss"`, `@theme inline`, `@custom-variant dark`)
+  - `typescript@7.1.2`
+  - `lucide-react@1.95.0` — crisp outline icons for UI controls
+  - `@playwright/test@1.66.1`, `@axe-core/playwright@4.14.1` — `https://playwright.dev/docs/accessibility-testing` (WCAG 2.2 AA tags: `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22a`, `wcag22aa`)
+- **Theme toggle approach:** Custom lightweight client provider setting `data-theme="light" | "dark"` on `<html>` with an inline pre-hydration script to prevent flash of wrong theme, paired with Tailwind v4 `@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));`.
+- **Verification:** Installed via `npm install` and verified in Phase 1 build & Playwright runs.
