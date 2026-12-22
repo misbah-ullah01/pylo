@@ -185,8 +185,8 @@ export function RobotMazeGame({
         {/* Village Grid */}
         <div className="md:col-span-5 flex flex-col items-center gap-3">
           <div
-            role="grid"
-            aria-label={`${config.gridSize} by ${config.gridSize} robot village grid`}
+            role="region"
+            aria-label={`${config.gridSize} by ${config.gridSize} robot village board`}
             className="grid grid-cols-4 gap-2 p-3 rounded-[var(--radius-md)] bg-surface-alt border-[2.5px] border-outline w-full max-w-[260px]"
           >
             {Array.from({ length: config.gridSize * config.gridSize }).map(
@@ -200,19 +200,19 @@ export function RobotMazeGame({
                 return (
                   <div
                     key={`${x}-${y}`}
-                    role="gridcell"
                     className={`aspect-square rounded-xl border-2 flex items-center justify-center font-display font-extrabold text-lg transition-all duration-200 ${
                       isRobot
                         ? "bg-primary text-primary-fg border-outline scale-105 shadow-[var(--shadow-chunky-sm)]"
                         : isGoal
                           ? "bg-gold-bg text-gold-text border-outline"
                           : isRock
-                            ? "bg-surface border-outline-subtle opacity-80"
+                            ? "bg-surface border-outline-subtle"
                             : "bg-surface border-outline-subtle"
                     }`}
                   >
                     {isRobot ? (
                       <span
+                        role="img"
                         aria-label="Robot"
                         style={{
                           transform: `rotate(${DIR_ROTATION[robot.dir]}deg)`,
@@ -224,7 +224,9 @@ export function RobotMazeGame({
                     ) : isGoal ? (
                       <Flag className="w-5 h-5" aria-label="Goal flag" />
                     ) : isRock ? (
-                      <span aria-label="Rock obstacle">🪨</span>
+                      <span role="img" aria-label="Rock obstacle">
+                        🪨
+                      </span>
                     ) : null}
                   </div>
                 );
@@ -291,30 +293,33 @@ export function RobotMazeGame({
                   No steps yet — tap a button above!
                 </span>
               ) : (
-                commands.map((cmd, idx) => (
-                  <button
-                    key={`${cmd}-${idx}`}
-                    type="button"
-                    onClick={() => removeCmd(idx)}
-                    aria-label={`Remove step ${idx + 1}: ${cmd}`}
-                    className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl font-display font-extrabold text-xs border-2 border-outline cursor-pointer transition-transform ${
-                      activeStep === idx
-                        ? "bg-gold text-ink scale-105"
-                        : cmd === "forward"
-                          ? "bg-primary text-primary-fg"
-                          : "bg-warm text-warm-fg"
-                    }`}
-                  >
-                    <span>
-                      {idx + 1}.{" "}
-                      {cmd === "forward"
-                        ? "Forward"
-                        : cmd === "left"
-                          ? "Turn Left"
-                          : "Turn Right"}
-                    </span>
-                  </button>
-                ))
+                commands.map((cmd, idx) => {
+                  const cmdLabel =
+                    cmd === "forward"
+                      ? "Forward"
+                      : cmd === "left"
+                        ? "Turn Left"
+                        : "Turn Right";
+                  return (
+                    <button
+                      key={`${cmd}-${idx}`}
+                      type="button"
+                      onClick={() => removeCmd(idx)}
+                      aria-label={`Remove ${idx + 1}. ${cmdLabel}`}
+                      className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl font-display font-extrabold text-xs border-2 border-outline cursor-pointer transition-transform ${
+                        activeStep === idx
+                          ? "bg-gold text-ink scale-105"
+                          : cmd === "forward"
+                            ? "bg-primary text-primary-fg"
+                            : "bg-warm text-warm-fg"
+                      }`}
+                    >
+                      <span>
+                        {idx + 1}. {cmdLabel}
+                      </span>
+                    </button>
+                  );
+                })
               )}
             </div>
           </div>

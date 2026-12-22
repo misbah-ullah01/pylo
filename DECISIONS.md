@@ -76,3 +76,17 @@ Record every architectural, product, and library decision here. Before using a l
   - After Pyodide boots in `public/workers/pyodide-worker.js`, `fetch`, `XMLHttpRequest`, `WebSocket`, and `EventSource` are locked down (non-writable/non-configurable throwing stubs) so child code cannot call app APIs or use site credentials.
   - Production hardening note (Phase 3/8): when deploying with Supabase Auth cookies and CAPTCHA, verify CAPTCHA compatibility with COEP (or scope COOP/COEP to `/lesson/*` and `/studio` routes) and consider hosting the runner on a dedicated cookieless origin.
 - **Verification:** Verified via Vitest (`npm run test:unit`) and Playwright (`npm run test:e2e`).
+
+## ADR-007: Phase 3 Accounts, Auth OTP, Picture PINs, RLS & Header Scoping
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Pinned versions & official docs consulted:**
+  - `@supabase/supabase-js@2.121.0`, `@supabase/ssr@0.12.7` — `https://supabase.com/docs/guides/auth/server-side/nextjs`
+  - `zod@4.6.7` — strict server-side payload validation on every API route
+- **Security decisions:**
+  - **COOP/COEP scoping:** `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` are scoped to `/studio` and `/lesson/:path*` so Pyodide `SharedArrayBuffer` works while CAPTCHA on `/signup` is never blocked by COEP; standard security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `HSTS`) apply to all routes.
+  - **Picture PIN hashing:** Salted `crypto.scryptSync` (`scrypt$<salt>$<hash>`) with `crypto.timingSafeEqual`, 5-attempt limit, 15-minute lockout; `pinHash` is never returned to the browser.
+  - **OTP abuse protection:** 60-second resend cooldown, max 5 requests per 15-minute window per email/IP, 10-minute expiry, CAPTCHA check, and identical generic UI response regardless of whether an email exists.
+  - **RLS & Postgres migrations:** All 13 tables in `supabase/migrations/001_initial_schema.sql` have RLS enabled; `attempts` stores only outcomes (zero child source code per ADR-004); child deletion cascades across all child-linked tables.
+- **Verification:** Verified via Vitest (`tests/unit/security.test.ts`) and Playwright (`tests/e2e/phase3-accounts-security.spec.ts`).

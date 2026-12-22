@@ -14,12 +14,15 @@
     "@codemirror/lang-python": "6.2.1",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.4",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.121.0",
     "blockly": "13.5.1",
     "codemirror": "6.0.2",
     "lucide-react": "1.95.0",
     "next": "16.5.3",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

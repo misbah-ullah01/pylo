@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   BookOpen,
   Download,
   Flame,
+  LogOut,
   ShieldCheck,
   Star,
   Trash2,
@@ -16,20 +18,128 @@ import { Dialog } from "@/components/ui/Dialog";
 import { ProgressStars } from "@/components/ui/ProgressStars";
 import { sampleParentChildren } from "@/data/sampleData";
 
+interface LiveChild {
+  id: string;
+  nickname: string;
+  grade: number;
+  starsEarned: number;
+  lessonsCompleted: number;
+  streakDays: number;
+  freezesLeft: number;
+}
+
 export default function ParentDashboardPage() {
+  const [isLiveSession, setIsLiveSession] = useState(false);
+  const [liveChildren, setLiveChildren] = useState<LiveChild[]>([]);
   const [selectedChildId, setSelectedChildId] = useState(
     sampleParentChildren[0].id,
   );
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const child =
-    sampleParentChildren.find((c) => c.id === selectedChildId) ??
-    sampleParentChildren[0];
+  const loadLiveFamily = async () => {
+    try {
+      const res = await fetch("/api/children");
+      if (!res.ok) {
+        setIsLiveSession(false);
+        return;
+      }
+      const data = await res.json();
+      setIsLiveSession(true);
+      const list: LiveChild[] = data.children ?? [];
+      setLiveChildren(list);
+      if (list.length > 0) {
+        setSelectedChildId(list[0].id);
+      }
+    } catch {
+      setIsLiveSession(false);
+    }
+  };
 
-  const completionPct = Math.round(
-    (child.lessonsCompleted / child.totalLessons) * 100,
+  useEffect(() => {
+    loadLiveFamily();
+  }, []);
+
+  const childrenList =
+    isLiveSession && liveChildren.length > 0
+      ? liveChildren.map((c) => ({
+          ...c,
+          currentWorld: "World 1: Robot Village",
+          totalLessons: 10,
+          strengths: [
+            "Giving step-by-step instructions",
+            "Practicing safely in the browser",
+          ],
+          needsPractice: ["Keep practicing 10 minutes a day!"],
+          recentActivity: [
+            {
+              when: "Active account",
+              summary: `${c.nickname}'s progress syncs online via parent account`,
+              stars: (Math.min(3, Math.max(1, c.starsEarned)) as 1 | 2 | 3),
+              hintsUsed: 0,
+            },
+          ],
+        }))
+      : sampleParentChildren;
+
+  const child =
+    childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
+
+  const completionPct = Math.min(
+    100,
+    Math.round((child.lessonsCompleted / child.totalLessons) * 100),
   );
+
+  const handleExport = async () => {
+    if (!isLiveSession) {
+      setNotice(
+        `Sample preview export ready for ${child.nickname}. Sign in as a parent to export your live family JSON.`,
+      );
+      return;
+    }
+    const res = await fetch("/api/parent/export");
+    if (!res.ok) {
+      setNotice("Could not export family data. Please sign in again.");
+      return;
+    }
+    const data = await res.json();
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "pylo-family-export.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    setNotice("Downloaded your complete family data export (JSON).");
+  };
+
+  const handleDeleteChild = async () => {
+    setDeleteDialogOpen(false);
+    if (!isLiveSession) {
+      setNotice(
+        `Preview mode: sign in as a parent to permanently delete live child profiles.`,
+      );
+      return;
+    }
+    const res = await fetch(`/api/children/${child.id}`, { method: "DELETE" });
+    if (!res.ok) {
+      setNotice("Could not delete child profile.");
+      return;
+    }
+    setNotice(
+      `Permanently deleted ${child.nickname}'s profile and all associated progress rows.`,
+    );
+    await loadLiveFamily();
+  };
+
+  const handleSignOut = async () => {
+    await fetch("/api/auth/session", { method: "DELETE" });
+    setIsLiveSession(false);
+    setLiveChildren([]);
+    setNotice("Signed out cleanly.");
+  };
 
   return (
     <div className="min-h-screen text-ink">
@@ -40,35 +150,60 @@ export default function ParentDashboardPage() {
           <div>
             <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-ink-muted">
               <ShieldCheck className="w-4 h-4 text-primary" aria-hidden="true" />
-              Parent Dashboard • No Ads • No Trackers
+              Parent Dashboard • {isLiveSession ? "Live Family Session" : "Sample Preview"} • No Ads
             </p>
             <h1 className="text-2xl sm:text-3xl font-display font-extrabold">
               Family Learning Overview
             </h1>
           </div>
 
-          <div
-            role="group"
-            aria-label="Select child profile"
-            className="flex flex-wrap gap-2.5"
-          >
-            {sampleParentChildren.map((c) => {
-              const active = c.id === child.id;
-              return (
-                <Button
-                  key={c.id}
-                  variant={active ? "primary" : "secondary"}
-                  aria-pressed={active}
-                  onClick={() => {
-                    setSelectedChildId(c.id);
-                    setNotice(null);
-                  }}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {!isLiveSession ? (
+              <Link
+                href="/signup"
+                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[var(--radius-md)] bg-primary text-primary-fg font-display font-extrabold border-2 border-outline storybook-btn text-sm"
+              >
+                Sign In as Parent
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href="/profiles"
+                  className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-[var(--radius-md)] bg-surface border-2 border-outline storybook-btn font-display font-extrabold text-sm"
                 >
-                  {c.nickname} (Grade {c.grade})
+                  Manage Profiles
+                </Link>
+                <Button variant="secondary" onClick={handleSignOut}>
+                  <LogOut className="w-4 h-4" aria-hidden="true" />
+                  Sign Out
                 </Button>
-              );
-            })}
+              </>
+            )}
           </div>
+        </div>
+
+        {/* Child selector */}
+        <div
+          role="group"
+          aria-label="Select child profile"
+          className="flex flex-wrap gap-2.5"
+        >
+          {childrenList.map((c) => {
+            const active = c.id === child.id;
+            return (
+              <Button
+                key={c.id}
+                variant={active ? "primary" : "secondary"}
+                aria-pressed={active}
+                onClick={() => {
+                  setSelectedChildId(c.id);
+                  setNotice(null);
+                }}
+              >
+                {c.nickname} (Grade {c.grade})
+              </Button>
+            );
+          })}
         </div>
 
         {/* Summary Metrics */}
@@ -219,17 +354,16 @@ export default function ParentDashboardPage() {
           )}
 
           <div className="flex flex-wrap gap-3">
-            <Button
-              variant="secondary"
-              onClick={() =>
-                setNotice(
-                  `Sample export ready for ${child.nickname}'s learning summary (JSON).`,
-                )
-              }
-            >
+            <Button variant="secondary" onClick={handleExport}>
               <Download className="w-4 h-4" aria-hidden="true" />
               Export Family Data
             </Button>
+            <Link
+              href="/privacy"
+              className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-[var(--radius-md)] bg-surface text-ink font-display font-extrabold text-base border-[2.5px] border-outline storybook-btn"
+            >
+              Privacy Notice
+            </Link>
             <Button
               variant="danger"
               onClick={() => setDeleteDialogOpen(true)}
@@ -245,7 +379,7 @@ export default function ParentDashboardPage() {
         open={deleteDialogOpen}
         onClose={() => setDeleteDialogOpen(false)}
         title={`Delete ${child.nickname}'s profile?`}
-        description="This permanently removes their nickname, avatar, stars, streaks, and results. (Sample preview — no data deleted in Phase 1.)"
+        description="This permanently removes their nickname, avatar, stars, streaks, and results."
       >
         <div className="flex justify-end gap-3 mt-4">
           <Button
@@ -254,15 +388,7 @@ export default function ParentDashboardPage() {
           >
             Cancel
           </Button>
-          <Button
-            variant="danger"
-            onClick={() => {
-              setDeleteDialogOpen(false);
-              setNotice(
-                `Preview confirmed: in Phase 3, deleting ${child.nickname} cascades all child rows.`,
-              );
-            }}
-          >
+          <Button variant="danger" onClick={handleDeleteChild}>
             Confirm Delete
           </Button>
         </div>

@@ -1,13 +1,13 @@
 # Progress Log
 
-## Current Phase: Phase 2 — Blocks and playground prototype
+## Current Phase: Phase 3 — Accounts and security
 
 | Phase | Name | Status | Notes |
 | --- | --- | --- | --- |
 | 0 | Plan | **Done** | Owner answered all questions and approved plan. |
-| 1 | Design system | **Done** | Owner approved polished storybook light/dark design system (`94e5c80`). |
-| 2 | Blocks and playground prototype | In Review (awaiting owner approval) | Pyodide v0.27.5 Web Worker, COOP/COEP, `input()`, turtle, friendly errors + CodeMirror 6, Blockly 13 + live Python, test runner, 30-day local drafts verified (5/5 Vitest + 14/14 Playwright passed). |
-| 3 | Accounts and security | Not started | — |
+| 1 | Design system | **Done** | Polished light/dark storybook theme, zero banding (`a1d1727`). |
+| 2 | Blocks and playground prototype | **Done** | Pyodide v0.27.5 Web Worker, Blockly, CodeMirror 6, Turtle, 10 interactive lessons (`8102d57`). |
+| 3 | Accounts and security | In Review (awaiting owner approval) | Supabase SSR + SQL RLS schema (`001_initial_schema.sql`), 6-digit OTP + CAPTCHA + rate limits, parental consent, scrypt Picture PINs + lockout, live `/`, `/signup`, `/verify`, `/profiles`, `/parent`, `/privacy`, `/admin`, export & cascading delete (10/10 Vitest + 15/15 Playwright passed). |
 | 4 | Vertical slice | Not started | — |
 | 5 | Improve from testing | Not started | — |
 | 6 | Core course (Worlds 2–9) | Not started | — |
