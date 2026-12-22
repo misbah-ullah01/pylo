@@ -1,13 +1,27 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Flame, Lock, Play, Snowflake, Sparkles, Star } from "lucide-react";
+import {
+  Check,
+  Flame,
+  Lock,
+  Play,
+  RotateCcw,
+  Snowflake,
+  Sparkles,
+  Star,
+} from "lucide-react";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Card } from "@/components/ui/Card";
 import { PipMascot } from "@/components/ui/PipMascot";
 import { ProgressStars } from "@/components/ui/ProgressStars";
-import { sampleWorlds } from "@/data/sampleData";
+import {
+  CURRICULUM_WORLDS,
+  INITIAL_COMPLETED_LESSONS,
+  LESSONS_BY_ID,
+} from "@/data/curriculum";
+import { loadProgress, type ProgressMap } from "@/lib/progress/localProgress";
 
 const modeBadgeStyles: Record<string, string> = {
   Blocks: "bg-success-bg text-ink border-outline",
@@ -16,10 +30,44 @@ const modeBadgeStyles: Record<string, string> = {
   AI: "bg-violet text-violet-fg border-outline",
 };
 
+const COMING_SOON_WORLDS = [
+  {
+    id: "w03",
+    number: 3,
+    title: "Choice Castle",
+    theme: "Conditions, true/false & variables (Blocks)",
+    mode: "Blocks" as const,
+  },
+  {
+    id: "w05",
+    number: 5,
+    title: "Variable Valley",
+    theme: "Data types, input(), conversion & operators",
+    mode: "Python" as const,
+  },
+];
+
 export default function WorldMapPage() {
-  const [selectedWorldId, setSelectedWorldId] = useState("w02");
+  const [progress, setProgress] = useState<ProgressMap>(
+    INITIAL_COMPLETED_LESSONS,
+  );
+  const [selectedWorldId, setSelectedWorldId] = useState("w01");
+
+  useEffect(() => {
+    setProgress(loadProgress());
+  }, []);
+
+  const totalStars = Object.values(progress).reduce((sum, s) => sum + s, 0);
+
+  // Determine the next uncompleted lesson across playable worlds
+  const allPlayableIds = CURRICULUM_WORLDS.flatMap((w) => w.lessonIds);
+  const nextLessonId =
+    allPlayableIds.find((id) => !progress[id]) ?? allPlayableIds[0];
+  const nextLesson = LESSONS_BY_ID[nextLessonId];
+
   const selectedWorld =
-    sampleWorlds.find((w) => w.id === selectedWorldId) ?? sampleWorlds[1];
+    CURRICULUM_WORLDS.find((w) => w.id === selectedWorldId) ??
+    CURRICULUM_WORLDS[0];
 
   return (
     <div className="min-h-screen text-ink">
@@ -39,12 +87,12 @@ export default function WorldMapPage() {
                 Welcome back, Amina!
               </p>
               <h1 className="text-2xl sm:text-3xl font-display font-extrabold leading-tight">
-                World 2: Loop Jungle
+                Up Next: {nextLesson.title}
               </h1>
               <div className="flex flex-wrap items-center gap-2.5 mt-2 text-sm font-extrabold">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface border-2 border-outline shadow-[var(--shadow-chunky-sm)]">
                   <Star className="w-4 h-4 text-gold fill-gold" aria-hidden="true" />
-                  16 Stars
+                  {totalStars} Stars
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-surface border-2 border-outline shadow-[var(--shadow-chunky-sm)]">
                   <Flame className="w-4 h-4 text-warm" aria-hidden="true" />
@@ -59,7 +107,7 @@ export default function WorldMapPage() {
           </div>
 
           <Link
-            href="/lesson/sample"
+            href={`/lesson/${nextLessonId}`}
             className="inline-flex items-center justify-center gap-2.5 min-h-[56px] px-7 py-3 rounded-[var(--radius-lg)] bg-primary text-primary-fg font-display font-extrabold text-lg border-[2.5px] border-outline storybook-btn animate-pulse-ring shrink-0"
           >
             <Play className="w-5 h-5 fill-current" aria-hidden="true" />
@@ -67,7 +115,7 @@ export default function WorldMapPage() {
           </Link>
         </Card>
 
-        {/* Map + World Detail Grid */}
+        {/* Map + Clickable Lesson List */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
           {/* Winding Storybook Path */}
           <section
@@ -75,26 +123,32 @@ export default function WorldMapPage() {
             className="lg:col-span-7 space-y-4"
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 id="world-path-heading" className="text-2xl font-display font-extrabold">
+              <h2
+                id="world-path-heading"
+                className="text-2xl font-display font-extrabold"
+              >
                 Adventure Map
               </h2>
               <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-surface border-2 border-outline">
-                5 of 13 Worlds Previewed
+                10 Interactive Lessons Ready
               </span>
             </div>
 
             <div className="relative">
-              {/* Dashed storybook trail connecting the world nodes */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute left-10 top-8 bottom-8 w-0 border-l-[3px] border-dashed border-outline/45"
               />
 
               <ol className="relative space-y-4">
-                {sampleWorlds.map((world, index) => {
+                {CURRICULUM_WORLDS.map((world, index) => {
                   const isSelected = world.id === selectedWorld.id;
-                  const isLocked = world.status === "locked";
-                  const isDone = world.status === "done";
+                  const starsEarned = world.lessonIds.reduce(
+                    (acc, id) => acc + (progress[id] ?? 0),
+                    0,
+                  );
+                  const starsTotal = world.lessonIds.length * 3;
+                  const allDone = world.lessonIds.every((id) => Boolean(progress[id]));
                   const offsetClass = index % 2 === 1 ? "sm:ml-8" : "sm:mr-8";
 
                   return (
@@ -104,28 +158,20 @@ export default function WorldMapPage() {
                         onClick={() => setSelectedWorldId(world.id)}
                         aria-pressed={isSelected}
                         className={`w-full text-left p-4 rounded-[var(--radius-lg)] border-[2.5px] border-outline storybook-btn cursor-pointer flex items-center justify-between gap-4 min-h-[82px] ${
-                          isSelected
-                            ? "bg-info-bg ring-2 ring-primary"
-                            : isLocked
-                              ? "bg-surface-alt"
-                              : "bg-surface"
+                          isSelected ? "bg-info-bg ring-2 ring-primary" : "bg-surface"
                         }`}
                       >
                         <div className="flex items-center gap-3.5 min-w-0">
                           <span
                             aria-hidden="true"
                             className={`inline-flex items-center justify-center w-12 h-12 rounded-2xl border-[2.5px] border-outline shadow-[var(--shadow-chunky-sm)] font-display font-extrabold text-xl shrink-0 ${
-                              isDone
+                              allDone
                                 ? "bg-success text-success-fg"
-                                : world.status === "current"
-                                  ? "bg-primary text-primary-fg"
-                                  : "bg-surface text-ink-muted"
+                                : "bg-primary text-primary-fg"
                             }`}
                           >
-                            {isDone ? (
+                            {allDone ? (
                               <Check className="w-6 h-6 stroke-[3]" />
-                            ) : isLocked ? (
-                              <Lock className="w-5 h-5" />
                             ) : (
                               world.number
                             )}
@@ -149,92 +195,127 @@ export default function WorldMapPage() {
 
                         <div className="text-right shrink-0">
                           <p className="font-display font-extrabold text-sm">
-                            {world.starsEarned}/{world.starsTotal} ★
+                            {starsEarned}/{starsTotal} ★
                           </p>
                           <p className="text-xs font-extrabold text-ink-muted">
-                            {isDone ? "Completed" : isLocked ? "Locked" : "Up Next"}
+                            {allDone ? "Replay Anytime" : "Open"}
                           </p>
                         </div>
                       </button>
                     </li>
                   );
                 })}
+
+                {COMING_SOON_WORLDS.map((world, idx) => (
+                  <li
+                    key={world.id}
+                    className={(CURRICULUM_WORLDS.length + idx) % 2 === 1 ? "sm:ml-8" : "sm:mr-8"}
+                  >
+                    <div className="w-full text-left p-4 rounded-[var(--radius-lg)] border-[2.5px] border-outline bg-surface-alt flex items-center justify-between gap-4 min-h-[82px]">
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex items-center justify-center w-12 h-12 rounded-2xl border-[2.5px] border-outline bg-surface text-ink-muted shrink-0"
+                        >
+                          <Lock className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-display font-extrabold text-lg truncate">
+                              World {world.number}: {world.title}
+                            </span>
+                            <span
+                              className={`px-2.5 py-0.5 text-xs font-extrabold rounded-full border-[1.5px] ${modeBadgeStyles[world.mode]}`}
+                            >
+                              {world.mode}
+                            </span>
+                          </div>
+                          <p className="text-sm text-ink-muted truncate mt-0.5">
+                            {world.theme}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-extrabold px-2.5 py-1 rounded-full bg-surface border border-outline shrink-0">
+                        Phase 6
+                      </span>
+                    </div>
+                  </li>
+                ))}
               </ol>
             </div>
           </section>
 
-          {/* Selected World Details */}
+          {/* Selected World Details — EVERY solved & unlocked lesson is directly clickable! */}
           <aside aria-labelledby="world-detail-heading" className="lg:col-span-5">
             <Card key={selectedWorld.id} className="space-y-4 animate-pop-in">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span
-                    className={`inline-block px-2.5 py-0.5 text-xs font-extrabold rounded-full border-[1.5px] ${modeBadgeStyles[selectedWorld.mode]}`}
-                  >
-                    World {selectedWorld.number} • {selectedWorld.mode}
-                  </span>
-                  <h2
-                    id="world-detail-heading"
-                    className="text-2xl font-display font-extrabold mt-1.5"
-                  >
-                    {selectedWorld.title}
-                  </h2>
-                  <p className="text-sm text-ink-muted mt-0.5">
-                    {selectedWorld.theme}
-                  </p>
-                </div>
+              <div>
+                <span
+                  className={`inline-block px-2.5 py-0.5 text-xs font-extrabold rounded-full border-[1.5px] ${modeBadgeStyles[selectedWorld.mode]}`}
+                >
+                  World {selectedWorld.number} • {selectedWorld.mode}
+                </span>
+                <h2
+                  id="world-detail-heading"
+                  className="text-2xl font-display font-extrabold mt-1.5"
+                >
+                  {selectedWorld.title}
+                </h2>
+                <p className="text-sm text-ink-muted mt-0.5">
+                  {selectedWorld.theme}
+                </p>
               </div>
 
-              <ul className="space-y-2.5">
-                {selectedWorld.lessons.map((lesson) => (
-                  <li
-                    key={lesson.id}
-                    className={`p-3.5 rounded-[var(--radius-md)] border-2 flex items-center justify-between gap-3 transition-colors ${
-                      lesson.status === "current"
-                        ? "bg-info-bg border-primary"
-                        : "bg-surface-alt border-outline-subtle"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="font-extrabold text-sm truncate">
-                        {lesson.title}
-                      </p>
-                      <p className="text-xs font-semibold text-ink-muted">
-                        {lesson.status === "done"
-                          ? "Passed"
-                          : lesson.status === "current"
-                            ? "Ready to play"
-                            : "Finish previous stop to unlock"}
-                      </p>
-                    </div>
-                    {lesson.status === "locked" ? (
-                      <Lock
-                        className="w-4 h-4 text-ink-muted shrink-0"
-                        aria-label="Locked"
-                      />
-                    ) : (
-                      <ProgressStars earned={lesson.stars} size="sm" />
-                    )}
-                  </li>
-                ))}
+              <ul className="space-y-2.5" data-testid="world-lesson-list">
+                {selectedWorld.lessonIds.map((lessonId) => {
+                  const lesson = LESSONS_BY_ID[lessonId];
+                  const earned = (progress[lessonId] ?? 0) as 0 | 1 | 2 | 3;
+                  const isDone = earned > 0;
+                  const isNext = lessonId === nextLessonId;
+
+                  return (
+                    <li key={lessonId}>
+                      <Link
+                        href={`/lesson/${lessonId}`}
+                        className={`w-full min-h-[60px] p-3.5 rounded-[var(--radius-md)] border-2 flex items-center justify-between gap-3 transition-all hover:-translate-y-[1px] ${
+                          isNext
+                            ? "bg-info-bg border-primary shadow-[var(--shadow-chunky-sm)]"
+                            : "bg-surface-alt border-outline-subtle hover:border-outline"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-extrabold text-sm truncate">
+                            {lesson.title}
+                          </p>
+                          <p className="text-xs font-bold text-ink-muted inline-flex items-center gap-1 mt-0.5">
+                            {isDone ? (
+                              <>
+                                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                                Completed — tap to review or replay
+                              </>
+                            ) : isNext ? (
+                              "Up Next — tap to start!"
+                            ) : (
+                              "Ready to explore"
+                            )}
+                          </p>
+                        </div>
+                        <ProgressStars earned={earned} size="sm" />
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
 
               <div className="pt-3 border-t-2 border-outline-subtle flex items-center justify-between gap-3">
                 <span className="text-sm font-extrabold text-ink-muted">
                   Boss: {selectedWorld.bossProject}
                 </span>
-                {selectedWorld.status !== "locked" ? (
-                  <Link
-                    href="/lesson/sample"
-                    className="inline-flex items-center justify-center min-h-[46px] px-5 rounded-[var(--radius-md)] bg-primary text-primary-fg font-display font-extrabold text-sm border-2 border-outline storybook-btn shrink-0"
-                  >
-                    Open Lesson
-                  </Link>
-                ) : (
-                  <span className="text-xs font-extrabold px-3 py-1.5 rounded-full bg-surface-alt border-2 border-outline">
-                    Locked
-                  </span>
-                )}
+                <Link
+                  href={`/lesson/${selectedWorld.lessonIds[0]}`}
+                  className="inline-flex items-center justify-center min-h-[46px] px-5 rounded-[var(--radius-md)] bg-primary text-primary-fg font-display font-extrabold text-sm border-2 border-outline storybook-btn shrink-0"
+                >
+                  Open Lesson
+                </Link>
               </div>
             </Card>
           </aside>

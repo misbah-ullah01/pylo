@@ -1,17 +1,10 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowUp, Flag, Play, RotateCcw, RotateCw, Trash2 } from "lucide-react";
+import { ArrowUp, Flag, Lightbulb, Play, RotateCcw, RotateCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-
-type RobotCmd = "forward" | "right" | "left";
-type Direction = 0 | 1 | 2 | 3; // 0=East, 1=South, 2=West, 3=North
-
-const GRID_SIZE = 4;
-const START = { x: 0, y: 2, dir: 0 as Direction };
-const GOAL = { x: 2, y: 1 };
-const ROCKS = new Set(["2,2", "1,0"]);
+import type { Direction, MazeConfig, RobotCmd } from "@/data/curriculum";
 
 const DIR_DELTAS: Record<Direction, { dx: number; dy: number }> = {
   0: { dx: 1, dy: 0 },
@@ -27,27 +20,50 @@ const DIR_ROTATION: Record<Direction, number> = {
   3: 270,
 };
 
+const DEFAULT_MAZE: MazeConfig = {
+  title: "Interactive Game: Guide Pip's Robot!",
+  subtitle: "Learn Sequence (order of instructions) before writing any code.",
+  gridSize: 4,
+  start: { x: 0, y: 2, dir: 0 },
+  goal: { x: 2, y: 1 },
+  rocks: ["2,2", "1,0"],
+  starterCommands: ["forward", "left", "forward", "right", "forward"],
+  maxSteps: 10,
+  hint: "Walk forward, turn left, walk up, turn right, walk to the flag!",
+};
+
 interface RobotMazeGameProps {
+  config?: MazeConfig;
   onSolved?: () => void;
 }
 
-export function RobotMazeGame({ onSolved }: RobotMazeGameProps) {
-  const [commands, setCommands] = useState<RobotCmd[]>([
-    "forward",
-    "left",
-    "forward",
-    "right",
-    "forward",
-  ]);
-  const [robot, setRobot] = useState(START);
+export function RobotMazeGame({
+  config = DEFAULT_MAZE,
+  onSolved,
+}: RobotMazeGameProps) {
+  const [commands, setCommands] = useState<RobotCmd[]>(config.starterCommands);
+  const [robot, setRobot] = useState(config.start);
   const [activeStep, setActiveStep] = useState<number | null>(null);
+  const [showHint, setShowHint] = useState(false);
   const [status, setStatus] = useState<"idle" | "running" | "won" | "bumped">(
     "idle",
   );
   const [feedback, setFeedback] = useState(
-    "Tap the blocks to guide Pip's robot to the flag — avoid the rocks!",
+    "Tap the blocks to build your steps, then press Run Robot!",
   );
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rockSet = new Set(config.rocks);
+
+  // Reset cleanly if the user navigates to a different lesson's maze
+  useEffect(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    setCommands(config.starterCommands);
+    setRobot(config.start);
+    setActiveStep(null);
+    setShowHint(false);
+    setStatus("idle");
+    setFeedback("Tap the blocks to build your steps, then press Run Robot!");
+  }, [config]);
 
   useEffect(() => {
     return () => {
@@ -57,14 +73,14 @@ export function RobotMazeGame({ onSolved }: RobotMazeGameProps) {
 
   const resetRobot = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    setRobot(START);
+    setRobot(config.start);
     setActiveStep(null);
     setStatus("idle");
     setFeedback("Ready! Press Run Robot to test your steps.");
   };
 
   const addCmd = (cmd: RobotCmd) => {
-    if (status === "running" || commands.length >= 10) return;
+    if (status === "running" || commands.length >= config.maxSteps) return;
     setCommands((prev) => [...prev, cmd]);
     setStatus("idle");
   };
@@ -82,7 +98,7 @@ export function RobotMazeGame({ onSolved }: RobotMazeGameProps) {
     }
     if (timerRef.current) clearTimeout(timerRef.current);
 
-    let curr = { ...START };
+    let curr = { ...config.start };
     setRobot(curr);
     setStatus("running");
     setFeedback("Running your instructions one step at a time…");
@@ -90,7 +106,7 @@ export function RobotMazeGame({ onSolved }: RobotMazeGameProps) {
     const stepAt = (idx: number) => {
       if (idx >= commands.length) {
         setActiveStep(null);
-        if (curr.x === GOAL.x && curr.y === GOAL.y) {
+        if (curr.x === config.goal.x && curr.y === config.goal.y) {
           setStatus("won");
           setFeedback(
             "Awesome! Your robot followed every instruction in order and reached the flag!",
@@ -117,10 +133,10 @@ export function RobotMazeGame({ onSolved }: RobotMazeGameProps) {
         const ny = curr.y + dy;
         if (
           nx < 0 ||
-          nx >= GRID_SIZE ||
+          nx >= config.gridSize ||
           ny < 0 ||
-          ny >= GRID_SIZE ||
-          ROCKS.has(`${nx},${ny}`)
+          ny >= config.gridSize ||
+          rockSet.has(`${nx},${ny}`)
         ) {
           setStatus("bumped");
           setFeedback(
@@ -133,7 +149,7 @@ export function RobotMazeGame({ onSolved }: RobotMazeGameProps) {
 
       setRobot({ ...curr });
 
-      if (curr.x === GOAL.x && curr.y === GOAL.y) {
+      if (curr.x === config.goal.x && curr.y === config.goal.y) {
         timerRef.current = setTimeout(() => {
           setActiveStep(null);
           setStatus("won");
@@ -141,80 +157,79 @@ export function RobotMazeGame({ onSolved }: RobotMazeGameProps) {
             "Awesome! Your robot followed every instruction in order and reached the flag!",
           );
           onSolved?.();
-        }, 320);
+        }, 300);
         return;
       }
 
-      timerRef.current = setTimeout(() => stepAt(idx + 1), 380);
+      timerRef.current = setTimeout(() => stepAt(idx + 1), 350);
     };
 
-    timerRef.current = setTimeout(() => stepAt(0), 220);
+    timerRef.current = setTimeout(() => stepAt(0), 200);
   };
 
   return (
     <Card className="space-y-4" data-testid="robot-maze-game">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-xl font-display font-extrabold">
-            Interactive Game: Guide Pip&apos;s Robot!
-          </h2>
+          <h2 className="text-xl font-display font-extrabold">{config.title}</h2>
           <p className="text-sm font-semibold text-ink-muted">
-            Learn <strong>Sequence</strong> (order of instructions) before writing
-            any code.
+            {config.subtitle}
           </p>
         </div>
         <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-surface-alt border-2 border-outline">
-          {commands.length}/10 steps
+          {commands.length}/{config.maxSteps} steps
         </span>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-        {/* 4x4 Village Grid */}
+        {/* Village Grid */}
         <div className="md:col-span-5 flex flex-col items-center gap-3">
           <div
             role="grid"
-            aria-label="4 by 4 robot village grid"
+            aria-label={`${config.gridSize} by ${config.gridSize} robot village grid`}
             className="grid grid-cols-4 gap-2 p-3 rounded-[var(--radius-md)] bg-surface-alt border-[2.5px] border-outline w-full max-w-[260px]"
           >
-            {Array.from({ length: GRID_SIZE * GRID_SIZE }).map((_, i) => {
-              const x = i % GRID_SIZE;
-              const y = Math.floor(i / GRID_SIZE);
-              const isRobot = robot.x === x && robot.y === y;
-              const isGoal = GOAL.x === x && GOAL.y === y;
-              const isRock = ROCKS.has(`${x},${y}`);
+            {Array.from({ length: config.gridSize * config.gridSize }).map(
+              (_, i) => {
+                const x = i % config.gridSize;
+                const y = Math.floor(i / config.gridSize);
+                const isRobot = robot.x === x && robot.y === y;
+                const isGoal = config.goal.x === x && config.goal.y === y;
+                const isRock = rockSet.has(`${x},${y}`);
 
-              return (
-                <div
-                  key={`${x}-${y}`}
-                  role="gridcell"
-                  className={`aspect-square rounded-xl border-2 flex items-center justify-center font-display font-extrabold text-lg transition-all duration-200 ${
-                    isRobot
-                      ? "bg-primary text-primary-fg border-outline scale-105 shadow-[var(--shadow-chunky-sm)]"
-                      : isGoal
-                        ? "bg-gold-bg text-gold-text border-outline"
-                        : isRock
-                          ? "bg-surface border-outline-subtle opacity-80"
-                          : "bg-surface border-outline-subtle"
-                  }`}
-                >
-                  {isRobot ? (
-                    <span
-                      aria-label="Robot"
-                      style={{
-                        transform: `rotate(${DIR_ROTATION[robot.dir]}deg)`,
-                      }}
-                      className="inline-block transition-transform duration-200"
-                    >
-                      ➤
-                    </span>
-                  ) : isGoal ? (
-                    <Flag className="w-5 h-5" aria-label="Goal flag" />
-                  ) : isRock ? (
-                    <span aria-label="Rock obstacle">🪨</span>
-                  ) : null}
-                </div>
-              );
-            })}
+                return (
+                  <div
+                    key={`${x}-${y}`}
+                    role="gridcell"
+                    className={`aspect-square rounded-xl border-2 flex items-center justify-center font-display font-extrabold text-lg transition-all duration-200 ${
+                      isRobot
+                        ? "bg-primary text-primary-fg border-outline scale-105 shadow-[var(--shadow-chunky-sm)]"
+                        : isGoal
+                          ? "bg-gold-bg text-gold-text border-outline"
+                          : isRock
+                            ? "bg-surface border-outline-subtle opacity-80"
+                            : "bg-surface border-outline-subtle"
+                    }`}
+                  >
+                    {isRobot ? (
+                      <span
+                        aria-label="Robot"
+                        style={{
+                          transform: `rotate(${DIR_ROTATION[robot.dir]}deg)`,
+                        }}
+                        className="inline-block transition-transform duration-200"
+                      >
+                        ➤
+                      </span>
+                    ) : isGoal ? (
+                      <Flag className="w-5 h-5" aria-label="Goal flag" />
+                    ) : isRock ? (
+                      <span aria-label="Rock obstacle">🪨</span>
+                    ) : null}
+                  </div>
+                );
+              },
+            )}
           </div>
 
           <p
@@ -242,7 +257,7 @@ export function RobotMazeGame({ onSolved }: RobotMazeGameProps) {
               <Button
                 variant="primary"
                 onClick={() => addCmd("forward")}
-                disabled={status === "running" || commands.length >= 10}
+                disabled={status === "running" || commands.length >= config.maxSteps}
               >
                 <ArrowUp className="w-4 h-4" aria-hidden="true" />
                 Step Forward
@@ -250,7 +265,7 @@ export function RobotMazeGame({ onSolved }: RobotMazeGameProps) {
               <Button
                 variant="warm"
                 onClick={() => addCmd("left")}
-                disabled={status === "running" || commands.length >= 10}
+                disabled={status === "running" || commands.length >= config.maxSteps}
               >
                 <RotateCcw className="w-4 h-4" aria-hidden="true" />
                 Turn Left
@@ -258,7 +273,7 @@ export function RobotMazeGame({ onSolved }: RobotMazeGameProps) {
               <Button
                 variant="warm"
                 onClick={() => addCmd("right")}
-                disabled={status === "running" || commands.length >= 10}
+                disabled={status === "running" || commands.length >= config.maxSteps}
               >
                 <RotateCw className="w-4 h-4" aria-hidden="true" />
                 Turn Right
@@ -268,7 +283,7 @@ export function RobotMazeGame({ onSolved }: RobotMazeGameProps) {
 
           <div className="space-y-2">
             <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-              2. Your Program (tap a step to remove it)
+              2. Your Program (tap any step to remove it)
             </p>
             <div className="min-h-[76px] p-3 rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline flex flex-wrap gap-2 items-start">
               {commands.length === 0 ? (
@@ -304,6 +319,12 @@ export function RobotMazeGame({ onSolved }: RobotMazeGameProps) {
             </div>
           </div>
 
+          {showHint && (
+            <p className="p-3 rounded-[var(--radius-sm)] bg-gold-bg border-2 border-outline text-xs sm:text-sm font-extrabold text-ink">
+              Pip&apos;s Hint: {config.hint}
+            </p>
+          )}
+
           <div className="flex flex-wrap gap-2.5">
             <Button
               variant="success"
@@ -318,6 +339,13 @@ export function RobotMazeGame({ onSolved }: RobotMazeGameProps) {
               Reset Robot
             </Button>
             <Button
+              variant="secondary"
+              onClick={() => setShowHint((prev) => !prev)}
+            >
+              <Lightbulb className="w-4 h-4 text-gold" aria-hidden="true" />
+              {showHint ? "Hide Hint" : "Need a Hint?"}
+            </Button>
+            <Button
               variant="ghost"
               onClick={() => {
                 resetRobot();
@@ -326,7 +354,7 @@ export function RobotMazeGame({ onSolved }: RobotMazeGameProps) {
               disabled={status === "running"}
             >
               <Trash2 className="w-4 h-4" aria-hidden="true" />
-              Clear Steps
+              Clear
             </Button>
           </div>
         </div>

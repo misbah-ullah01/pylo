@@ -146,59 +146,65 @@ test("Studio Blocks: Blockly workspace generates live Python and runs turtle dra
   await expect(page.getByTestId("turtle-line")).toHaveCount(4);
 });
 
-test("Lesson Interactive Flow: Story, Robot Maze Game, Predict, beginner print() check, and Recall Quiz", async ({
+test("Curriculum & Map Replay: previously solved World 1 lesson is clickable & playable, and World 4 beginner print() works", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.goto("/lesson/sample", { waitUntil: "networkidle" });
 
-  // Step 1: Story & Interactive Theory cards (no type casting!)
-  await expect(page.getByText("How Do Computers Understand Us?")).toBeVisible();
-  await page.getByRole("button", { name: "Play the Robot Game" }).click();
+  // 1. Open World Map and click a previously solved World 1 lesson to replay it
+  await page.goto("/map", { waitUntil: "networkidle" });
+  await page
+    .getByRole("link", { name: /What Is a Program\?/i })
+    .click();
+  await expect(page).toHaveURL(/\/lesson\/w01-l01/);
 
-  // Step 2: Play the Robot Maze Game
+  // Story & real-life analogy visible (assuming zero prior coding knowledge)
+  await expect(page.getByText("Meet Robo-Pip in Robot Village!")).toBeVisible();
+  await expect(page.getByText("Real-Life Example: Wearing Shoes")).toBeVisible();
+
+  // Play the Robot Maze Game (starter has 1 forward; add 2 more to walk 3 tiles to flag)
+  await page.getByRole("button", { name: /Next: 2\. Robot Game/i }).click();
   await expect(page.getByTestId("robot-maze-game")).toBeVisible();
+  await page.getByRole("button", { name: "Step Forward" }).click();
+  await page.getByRole("button", { name: "Step Forward" }).click();
   await page.getByRole("button", { name: "Run Robot" }).click();
   await expect(page.getByTestId("robot-maze-status")).toContainText(
     "reached the flag",
     { timeout: 10000 },
   );
 
-  // Step 3: Predict Puzzle
-  await page.getByRole("button", { name: "Next: Predict Puzzle" }).click();
-  await page.getByRole("button", { name: 'print("Salam!")' }).click();
-  await expect(
-    page.getByText("Spot on! Python loves quotes around text."),
-  ).toBeVisible();
+  // Predict Puzzle
+  await page.getByRole("button", { name: /Next: 3\. Predict/i }).click();
+  await page.getByRole("button", { name: "3 Step Forward blocks" }).click();
+  await expect(page.getByText(/1 tile \+ 1 tile \+ 1 tile/i)).toBeVisible();
 
-  // Step 4: Beginner print() exercise (no int(input()) type casting!)
-  await page.getByRole("button", { name: "Try Your First Python Line" }).click();
+  // Recall Quiz
+  await page.getByRole("button", { name: /Next: 4\. Quick Quiz/i }).click();
+  await page
+    .getByRole("button", { name: "A list of clear steps in the right order" })
+    .click();
+  await page
+    .getByRole("button", { name: "The exact order in which steps run" })
+    .click();
+  await page
+    .getByRole("button", { name: "Because order matters in a sequence" })
+    .click();
+  await expect(page.getByText("Score: 3 / 3 correct!")).toBeVisible();
+
+  // 2. Open World 4 Lesson 1 (beginner print(), zero type casting)
+  await page.goto("/lesson/w04-l01", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "3. Try Python" }).click();
   await waitForPyodideReady(page);
 
-  // Starter print("Hello") fails cleanly
   await page.getByRole("button", { name: "Check Solution" }).click();
   await expect(
     page.locator('[data-testid="exercise-test-list"] [aria-label="Failed"]'),
   ).toHaveCount(1, { timeout: 15000 });
 
-  // Beginner solution print("Salam, Pip!") passes
   await setCodeMirrorValue(page, 'print("Salam, Pip!")\n');
   await page.getByRole("button", { name: "Check Solution" }).click();
   await expect(page.getByText(/greeted Pip/i)).toBeVisible({ timeout: 15000 });
   await expect(
     page.locator('[data-testid="exercise-test-list"] [aria-label="Passed"]'),
   ).toHaveCount(1);
-
-  // Step 5: 3-Question Recall Quiz
-  await page.getByRole("button", { name: "Finish: 3-Question Quiz" }).click();
-  await page
-    .getByRole("button", { name: "A list of clear steps in the right order" })
-    .click();
-  await page
-    .getByRole("button", {
-      name: "A mistake in your instructions that you can fix",
-    })
-    .click();
-  await page.getByRole("button", { name: 'print("Hi")' }).click();
-  await expect(page.getByText("Score: 3 / 3 correct!")).toBeVisible();
 });

@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   Lightbulb,
-  Lock,
   Play,
   RotateCcw,
   Sparkles,
@@ -22,127 +22,137 @@ import { ProgressStars } from "@/components/ui/ProgressStars";
 import { RobotMazeGame } from "@/components/lesson/RobotMazeGame";
 import { CodeEditor } from "@/components/playground/CodeEditor";
 import { InteractiveConsole } from "@/components/playground/InteractiveConsole";
+import { TurtleCanvas } from "@/components/playground/TurtleCanvas";
+import type { LessonData } from "@/data/curriculum";
 import {
   clearDraft,
   loadDraft,
   pruneExpiredDrafts,
   saveDraft,
 } from "@/lib/playground/draftStorage";
-import type { ExerciseTestCase } from "@/lib/playground/types";
 import { usePyodideRunner } from "@/lib/playground/usePyodideRunner";
+import { loadProgress, saveLessonStars } from "@/lib/progress/localProgress";
 
-// Gentle beginner exercise: NO type casting, NO input() — just your first print()!
-const BEGINNER_EXERCISE = {
-  id: "w04-m01-e01",
-  title: "Step by Step & Your First print()",
-  goal: 'Make Python greet Pip! Change the text inside print("...") so it prints exactly: Salam, Pip!',
-  starter: 'print("Hello")\n',
-  tests: [
-    { stdin: "", stdout: "Salam, Pip!\n", hidden: false },
-  ] satisfies ExerciseTestCase[],
-  hints: [
-    'Look at the words inside the quotes: "Hello".',
-    'Replace Hello with Salam, Pip! — keep both quote marks "..." around it.',
-    'Your line should look like: print("Salam, Pip!")',
-  ],
-};
+interface LessonPlayerProps {
+  lesson: LessonData;
+}
 
-const RECALL_QUESTIONS = [
-  {
-    q: "What is a computer program?",
-    choices: [
-      "A list of clear steps in the right order",
-      "A random guess by the computer",
-      "A video game controller",
-    ],
-    answer: 0,
-  },
-  {
-    q: "What is a 'bug' in coding?",
-    choices: [
-      "An insect inside the laptop",
-      "A mistake in your instructions that you can fix",
-      "A gold star reward",
-    ],
-    answer: 1,
-  },
-  {
-    q: "In Python, which command shows text on the screen?",
-    choices: ['say("Hi")', 'show("Hi")', 'print("Hi")'],
-    answer: 2,
-  },
-];
+type StageKind = "story" | "maze" | "predict" | "python" | "quiz";
 
-const STEPS = [
-  { id: 0, label: "1. Story & Idea" },
-  { id: 1, label: "2. Robot Game" },
-  { id: 2, label: "3. Predict" },
-  { id: 3, label: "4. Try print()" },
-  { id: 4, label: "5. Quick Quiz" },
-];
+interface StageDef {
+  kind: StageKind;
+  label: string;
+}
 
-const DRAFT_SCOPE = `lesson:${BEGINNER_EXERCISE.id}`;
+export function LessonPlayer({ lesson }: LessonPlayerProps) {
+  const stages = useMemo<StageDef[]>(() => {
+    const list: StageDef[] = [{ kind: "story", label: "Story & Idea" }];
+    if (lesson.maze) list.push({ kind: "maze", label: "Robot Game" });
+    list.push({ kind: "predict", label: "Predict" });
+    if (lesson.pythonTask) list.push({ kind: "python", label: "Try Python" });
+    list.push({ kind: "quiz", label: "Quick Quiz" });
+    return list.map((s, idx) => ({ ...s, label: `${idx + 1}. ${s.label}` }));
+  }, [lesson]);
 
-export default function SampleLessonPage() {
-  const [step, setStep] = useState(0);
+  const [stageIdx, setStageIdx] = useState(0);
   const [mazeSolved, setMazeSolved] = useState(false);
   const [predictChoice, setPredictChoice] = useState<number | null>(null);
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
-  const [code, setCode] = useState(BEGINNER_EXERCISE.starter);
+  const [code, setCode] = useState(lesson.pythonTask?.starter ?? "");
   const [hintIndex, setHintIndex] = useState(0);
+  const [savedStars, setSavedStars] = useState<0 | 1 | 2 | 3>(0);
 
+  const needsPython = Boolean(lesson.pythonTask);
   const { state: runner, runCode, checkCode, stop, submitInput, clearOutput } =
     usePyodideRunner();
 
+  const draftScope = `lesson:${lesson.id}`;
+
   useEffect(() => {
-    pruneExpiredDrafts();
-    const saved = loadDraft(DRAFT_SCOPE);
-    if (saved !== null) {
-      setCode(saved);
+    setStageIdx(0);
+    setMazeSolved(false);
+    setPredictChoice(null);
+    setQuizAnswers({});
+    setHintIndex(0);
+
+    const progress = loadProgress();
+    setSavedStars(progress[lesson.id] ?? 0);
+
+    if (lesson.pythonTask) {
+      pruneExpiredDrafts();
+      const saved = loadDraft(draftScope);
+      setCode(saved !== null ? saved : lesson.pythonTask.starter);
+    } else {
+      setCode("");
     }
-  }, []);
+  }, [lesson, draftScope]);
 
   const handleCodeChange = (next: string) => {
     setCode(next);
-    saveDraft(DRAFT_SCOPE, next);
+    saveDraft(draftScope, next);
   };
 
+  const quizCorrectCount = lesson.recall.filter(
+    (item, idx) => quizAnswers[idx] === item.answer,
+  ).length;
+  const quizComplete =
+    Object.keys(quizAnswers).length === lesson.recall.length &&
+    quizCorrectCount === lesson.recall.length;
+
+  // Compute live stars and persist when the child completes the core activity or quiz
+  const computedStars: 0 | 1 | 2 | 3 = (() => {
+    let s = savedStars;
+    const activityDone =
+      (lesson.maze ? mazeSolved : true) &&
+      (lesson.pythonTask ? runner.allPassed : true);
+    if (activityDone && quizComplete) {
+      s = Math.max(s, 3) as 0 | 1 | 2 | 3;
+    } else if (activityDone || quizComplete) {
+      s = Math.max(s, 2) as 0 | 1 | 2 | 3;
+    } else if (predictChoice === lesson.predict.correctIndex) {
+      s = Math.max(s, 1) as 0 | 1 | 2 | 3;
+    }
+    return s;
+  })();
+
+  useEffect(() => {
+    if (computedStars > savedStars && computedStars >= 1) {
+      saveLessonStars(lesson.id, computedStars as 1 | 2 | 3);
+      setSavedStars(computedStars);
+    }
+  }, [computedStars, savedStars, lesson.id]);
+
+  const currentStage = stages[stageIdx] ?? stages[0];
   const isBusy =
     runner.status === "running" || runner.status === "waiting-input";
 
-  const quizCorrectCount = RECALL_QUESTIONS.filter(
-    (item, idx) => quizAnswers[idx] === item.answer,
-  ).length;
-
   const pipExpression: PipExpression =
-    (step === 1 && mazeSolved) ||
-    (step === 2 && predictChoice === 0) ||
-    (step === 3 && runner.allPassed) ||
-    (step === 4 && quizCorrectCount === RECALL_QUESTIONS.length)
+    (currentStage.kind === "maze" && mazeSolved) ||
+    (currentStage.kind === "predict" &&
+      predictChoice === lesson.predict.correctIndex) ||
+    (currentStage.kind === "python" && runner.allPassed) ||
+    (currentStage.kind === "quiz" && quizComplete)
       ? "cheering"
-      : (step === 2 && predictChoice !== null && predictChoice !== 0) ||
-          (step === 3 && runner.error)
+      : (currentStage.kind === "predict" &&
+            predictChoice !== null &&
+            predictChoice !== lesson.predict.correctIndex) ||
+          (currentStage.kind === "python" && runner.error)
         ? "encouraging"
-        : step === 2
+        : currentStage.kind === "predict"
           ? "curious"
           : hintIndex > 0
             ? "thinking"
             : "happy";
 
-  const starsEarned: 0 | 1 | 2 | 3 = runner.allPassed
-    ? quizCorrectCount === RECALL_QUESTIONS.length && mazeSolved
-      ? 3
-      : 2
-    : mazeSolved
-      ? 1
-      : 0;
+  const goPrev = () => setStageIdx((i) => Math.max(0, i - 1));
+  const goNext = () => setStageIdx((i) => Math.min(stages.length - 1, i + 1));
 
   return (
     <div className="min-h-screen text-ink">
       <AppHeader />
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* Header & Interactive Step Progress */}
+        {/* Top bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
@@ -154,29 +164,30 @@ export default function SampleLessonPage() {
             </Link>
             <div>
               <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-                Beginner Lesson • Interactive Game + First Python
+                {lesson.worldTitle} • {lesson.orderLabel} • ~
+                {lesson.estimatedMinutes} min
               </p>
               <h1 className="text-xl sm:text-2xl font-display font-extrabold">
-                {BEGINNER_EXERCISE.title}
+                {lesson.title}
               </h1>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            <ProgressStars earned={starsEarned} size="sm" />
+            <ProgressStars earned={computedStars} size="sm" />
             <div
               role="progressbar"
               aria-label="Lesson progress"
-              aria-valuenow={step + 1}
+              aria-valuenow={stageIdx + 1}
               aria-valuemin={1}
-              aria-valuemax={STEPS.length}
+              aria-valuemax={stages.length}
               className="hidden sm:flex items-center gap-1.5 p-2 rounded-full bg-surface border-2 border-outline shadow-[var(--shadow-chunky-sm)]"
             >
-              {STEPS.map((s) => (
+              {stages.map((s, idx) => (
                 <span
-                  key={s.id}
+                  key={s.label}
                   className={`h-3 w-5 rounded-full border border-outline transition-all ${
-                    s.id <= step ? "bg-primary" : "bg-surface-alt"
+                    idx <= stageIdx ? "bg-primary" : "bg-surface-alt"
                   }`}
                 />
               ))}
@@ -184,19 +195,19 @@ export default function SampleLessonPage() {
           </div>
         </div>
 
-        {/* Clickable Step Navigator */}
+        {/* Clickable Stage Bar */}
         <nav
           aria-label="Lesson stages"
           className="flex flex-wrap gap-2 p-1.5 rounded-[var(--radius-lg)] bg-surface-alt border-[2.5px] border-outline"
         >
-          {STEPS.map((s) => {
-            const active = s.id === step;
+          {stages.map((s, idx) => {
+            const active = idx === stageIdx;
             return (
               <button
-                key={s.id}
+                key={s.label}
                 type="button"
                 aria-current={active ? "step" : undefined}
-                onClick={() => setStep(s.id)}
+                onClick={() => setStageIdx(idx)}
                 className={`flex-1 min-h-[44px] min-w-[110px] px-3 py-2 rounded-[var(--radius-md)] font-display font-extrabold text-xs sm:text-sm cursor-pointer transition-all ${
                   active
                     ? "bg-primary text-primary-fg border-2 border-outline shadow-[var(--shadow-chunky-sm)]"
@@ -209,127 +220,124 @@ export default function SampleLessonPage() {
           })}
         </nav>
 
-        {/* STEP 0: STORY & INTERACTIVE THEORY */}
-        {step === 0 && (
+        {/* STAGE: STORY & THEORY */}
+        {currentStage.kind === "story" && (
           <div className="space-y-5 animate-pop-in">
-            <Card tone="gold" className="flex flex-col sm:flex-row items-center gap-5">
+            <Card
+              tone="gold"
+              className="flex flex-col sm:flex-row items-center gap-5"
+            >
               <PipMascot expression="happy" size={108} animate />
-              <div className="space-y-2 text-center sm:text-left">
+              <div className="space-y-2.5 text-center sm:text-left">
                 <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-gold-text">
                   <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                   Story Time with Pip
                 </p>
                 <h2 className="text-2xl font-display font-extrabold">
-                  How Do Computers Understand Us?
+                  {lesson.story.heading}
                 </h2>
-                <p className="text-base font-semibold leading-relaxed">
-                  Imagine telling a friendly robot how to walk across Robot
-                  Village to fetch a basket of mangoes. A robot doesn&apos;t
-                  guess — it follows your steps <strong>one by one, in exact order</strong>!
+                {lesson.story.paragraphs.map((p, i) => (
+                  <p
+                    key={i}
+                    className="text-sm sm:text-base font-semibold leading-relaxed"
+                  >
+                    {p}
+                  </p>
+                ))}
+              </div>
+            </Card>
+
+            <Card tone="info" className="flex items-start gap-3.5">
+              <span
+                aria-hidden="true"
+                className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-surface border-2 border-outline shrink-0"
+              >
+                <BookOpen className="w-5 h-5 text-primary" />
+              </span>
+              <div>
+                <h3 className="text-lg font-display font-extrabold">
+                  {lesson.story.analogyTitle}
+                </h3>
+                <p className="text-sm sm:text-base font-semibold mt-0.5">
+                  {lesson.story.analogyText}
                 </p>
               </div>
             </Card>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Card tone="info" interactive className="space-y-2">
-                <span className="inline-block px-2.5 py-0.5 rounded-full bg-surface border-2 border-outline text-xs font-extrabold">
-                  Idea 1: Sequence
-                </span>
-                <h3 className="text-lg font-display font-extrabold">
-                  Order Matters!
-                </h3>
-                <p className="text-sm font-semibold">
-                  Just like putting on socks <em>before</em> shoes, computers run
-                  step 1 first, then step 2, then step 3.
-                </p>
-              </Card>
-
-              <Card tone="alt" interactive className="space-y-2">
-                <span className="inline-block px-2.5 py-0.5 rounded-full bg-surface border-2 border-outline text-xs font-extrabold">
-                  Idea 2: Debugging
-                </span>
-                <h3 className="text-lg font-display font-extrabold">
-                  Bugs Are Normal!
-                </h3>
-                <p className="text-sm font-semibold">
-                  If the robot bumps into a rock, that&apos;s just a{" "}
-                  <strong>bug</strong>. Finding and fixing bugs makes you a real
-                  programmer!
-                </p>
-              </Card>
-
-              <Card interactive className="space-y-2">
-                <span className="inline-block px-2.5 py-0.5 rounded-full bg-gold-bg text-gold-text border-2 border-outline text-xs font-extrabold">
-                  Idea 3: print()
-                </span>
-                <h3 className="text-lg font-display font-extrabold">
-                  Talking in Python
-                </h3>
-                <p className="text-sm font-semibold">
-                  Later in this lesson, you&apos;ll use{" "}
-                  <code>print(&quot;Salam!&quot;)</code> — quotes tell Python
-                  &ldquo;this is text to show on screen.&rdquo;
-                </p>
-              </Card>
+              {lesson.concepts.map((card, i) => (
+                <Card
+                  key={card.title}
+                  tone={i === 0 ? "default" : i === 1 ? "alt" : "default"}
+                  interactive
+                  className="space-y-2"
+                >
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-gold-bg text-gold-text border-2 border-outline text-xs font-extrabold">
+                    {card.badge}
+                  </span>
+                  <h3 className="text-lg font-display font-extrabold">
+                    {card.title}
+                  </h3>
+                  <p className="text-sm font-semibold">{card.body}</p>
+                </Card>
+              ))}
             </div>
 
             <div className="flex justify-end">
-              <Button size="lg" onClick={() => setStep(1)}>
-                Play the Robot Game
+              <Button size="lg" onClick={goNext}>
+                Next: {stages[1]?.label}
                 <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </Button>
             </div>
           </div>
         )}
 
-        {/* STEP 1: INTERACTIVE ROBOT MAZE GAME */}
-        {step === 1 && (
+        {/* STAGE: INTERACTIVE ROBOT MAZE */}
+        {currentStage.kind === "maze" && lesson.maze && (
           <div className="space-y-5 animate-pop-in">
-            <RobotMazeGame onSolved={() => setMazeSolved(true)} />
+            <RobotMazeGame
+              config={lesson.maze}
+              onSolved={() => setMazeSolved(true)}
+            />
             <div className="flex flex-wrap justify-between gap-3">
-              <Button variant="secondary" onClick={() => setStep(0)}>
+              <Button variant="secondary" onClick={goPrev}>
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                Back to Story
+                Back
               </Button>
-              <Button size="lg" onClick={() => setStep(2)}>
-                Next: Predict Puzzle
+              <Button size="lg" onClick={goNext}>
+                Next: {stages[stageIdx + 1]?.label}
                 <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </Button>
             </div>
           </div>
         )}
 
-        {/* STEP 2: PREDICT PUZZLE */}
-        {step === 2 && (
+        {/* STAGE: PREDICT PUZZLE */}
+        {currentStage.kind === "predict" && (
           <div className="space-y-5 animate-pop-in">
             <Card className="space-y-5">
               <div className="flex items-start gap-4">
                 <PipMascot expression={pipExpression} size={84} animate />
                 <div className="space-y-1">
                   <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-                    Predict Before You Code
+                    Predict &amp; Think
                   </p>
-                  <h2 className="text-2xl font-display font-extrabold">
-                    Which Python line prints <code>Salam!</code> without an error?
+                  <h2 className="text-xl sm:text-2xl font-display font-extrabold">
+                    {lesson.predict.prompt}
                   </h2>
                   <p className="text-sm font-semibold text-ink-muted">
-                    Remember: text in Python always wears quotes{" "}
-                    <code>&quot; &quot;</code> around it!
+                    {lesson.predict.subtext}
                   </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {[
-                  { code: 'print("Salam!")', note: "Quotes around the text" },
-                  { code: "print(Salam!)", note: "Missing quote marks" },
-                  { code: 'say("Salam!")', note: "Wrong command name" },
-                ].map((opt, idx) => {
+                {lesson.predict.options.map((opt, idx) => {
                   const picked = predictChoice === idx;
-                  const correct = idx === 0;
+                  const correct = idx === lesson.predict.correctIndex;
                   return (
                     <button
-                      key={opt.code}
+                      key={opt.label}
                       type="button"
                       onClick={() => setPredictChoice(idx)}
                       className={`p-4 rounded-[var(--radius-md)] border-[2.5px] border-outline storybook-btn text-left cursor-pointer min-h-[76px] ${
@@ -340,14 +348,16 @@ export default function SampleLessonPage() {
                           : "bg-surface-alt hover:bg-surface"
                       }`}
                     >
-                      <p className="font-mono font-extrabold text-base">
-                        {opt.code}
+                      <p
+                        className={`${
+                          opt.isCode ? "font-mono text-base" : "text-sm sm:text-base"
+                        } font-extrabold`}
+                      >
+                        {opt.label}
                       </p>
                       {picked && (
-                        <p className="text-xs font-extrabold mt-1.5">
-                          {correct
-                            ? "Spot on! Python loves quotes around text."
-                            : `Not quite — ${opt.note}. Try another!`}
+                        <p className="text-xs font-extrabold mt-2">
+                          {opt.explanation}
                         </p>
                       )}
                     </button>
@@ -357,23 +367,22 @@ export default function SampleLessonPage() {
             </Card>
 
             <div className="flex flex-wrap justify-between gap-3">
-              <Button variant="secondary" onClick={() => setStep(1)}>
+              <Button variant="secondary" onClick={goPrev}>
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                Back to Robot Game
+                Back
               </Button>
-              <Button size="lg" onClick={() => setStep(3)}>
-                Try Your First Python Line
+              <Button size="lg" onClick={goNext}>
+                Next: {stages[stageIdx + 1]?.label}
                 <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </Button>
             </div>
           </div>
         )}
 
-        {/* STEP 3: GENTLE BEGINNER PYTHON MAKE STEP */}
-        {step === 3 && (
+        {/* STAGE: GUIDED PYTHON EXERCISE */}
+        {currentStage.kind === "python" && lesson.pythonTask && needsPython && (
           <div className="space-y-5 animate-pop-in">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Left: Pip Goal + Hints + Check */}
               <div className="lg:col-span-5 space-y-4">
                 <Card
                   tone={runner.allPassed ? "gold" : "info"}
@@ -385,14 +394,14 @@ export default function SampleLessonPage() {
                       <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                       Pip says
                     </p>
-                    <p className="text-sm sm:text-base font-bold text-ink leading-snug">
+                    <p className="text-sm sm:text-base font-bold text-ink leading-snug whitespace-pre-line">
                       {runner.allPassed
-                        ? "Woohoo! You just wrote real Python and greeted Pip! Ready for the quick quiz?"
+                        ? lesson.pythonTask.successMessage
                         : runner.error
                           ? runner.error.friendlyMessage
                           : hintIndex > 0
-                            ? BEGINNER_EXERCISE.hints[hintIndex - 1]
-                            : BEGINNER_EXERCISE.goal}
+                            ? lesson.pythonTask.hints[hintIndex - 1]
+                            : lesson.pythonTask.goal}
                     </p>
                   </div>
                 </Card>
@@ -405,8 +414,11 @@ export default function SampleLessonPage() {
                     <ProgressStars earned={runner.allPassed ? 3 : 0} size="sm" />
                   </div>
 
-                  <ul className="space-y-2 text-sm" data-testid="exercise-test-list">
-                    {BEGINNER_EXERCISE.tests.map((tc, idx) => {
+                  <ul
+                    className="space-y-2 text-sm"
+                    data-testid="exercise-test-list"
+                  >
+                    {lesson.pythonTask.tests.map((tc, idx) => {
                       const res = runner.testResults?.[idx];
                       const passed = res?.passed === true;
                       const failed = res?.passed === false;
@@ -414,7 +426,6 @@ export default function SampleLessonPage() {
                       return (
                         <li
                           key={idx}
-                          data-testid={`test-case-${idx}`}
                           className={`flex items-center justify-between gap-2 p-3 rounded-[var(--radius-sm)] border-2 transition-colors ${
                             passed
                               ? "bg-success-bg border-success"
@@ -424,8 +435,8 @@ export default function SampleLessonPage() {
                           }`}
                         >
                           <div className="min-w-0">
-                            <span className="font-mono text-xs font-bold">
-                              Expected output: Salam, Pip!
+                            <span className="font-mono text-xs font-bold whitespace-pre-line">
+                              Expected: {tc.stdout.trim()}
                             </span>
                             {failed && res?.actual !== undefined && (
                               <p className="text-xs font-mono text-ink mt-1">
@@ -443,11 +454,6 @@ export default function SampleLessonPage() {
                               className="w-5 h-5 text-danger shrink-0"
                               aria-label="Failed"
                             />
-                          ) : tc.hidden ? (
-                            <Lock
-                              className="w-4 h-4 text-ink-muted shrink-0"
-                              aria-label="Hidden test"
-                            />
                           ) : (
                             <CheckCircle2
                               className="w-5 h-5 text-ink-muted shrink-0"
@@ -464,22 +470,30 @@ export default function SampleLessonPage() {
                     className="w-full"
                     onClick={() =>
                       setHintIndex((prev) =>
-                        Math.min(prev + 1, BEGINNER_EXERCISE.hints.length),
+                        Math.min(prev + 1, lesson.pythonTask!.hints.length),
                       )
                     }
-                    disabled={hintIndex >= BEGINNER_EXERCISE.hints.length}
+                    disabled={hintIndex >= lesson.pythonTask.hints.length}
                   >
                     <Lightbulb className="w-4 h-4 text-gold" aria-hidden="true" />
                     {hintIndex === 0
                       ? "Need a Hint? (0/3)"
-                      : hintIndex < BEGINNER_EXERCISE.hints.length
+                      : hintIndex < lesson.pythonTask.hints.length
                         ? `Show Next Hint (${hintIndex}/3)`
                         : "All 3 Hints Shown"}
                   </Button>
                 </Card>
+
+                {runner.turtleCommands.length > 0 && (
+                  <Card className="space-y-2">
+                    <h2 className="text-base font-display font-extrabold">
+                      Turtle Drawing
+                    </h2>
+                    <TurtleCanvas commands={runner.turtleCommands} />
+                  </Card>
+                )}
               </div>
 
-              {/* Right: CodeMirror 6 + Live Pyodide Console */}
               <div className="lg:col-span-7 space-y-4">
                 <Card padded={false} className="overflow-hidden">
                   <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-surface-alt border-b-2 border-outline">
@@ -493,7 +507,7 @@ export default function SampleLessonPage() {
                         <span className="w-3 h-3 rounded-full bg-success border border-outline" />
                       </span>
                       <span className="font-mono font-bold text-xs px-2.5 py-0.5 rounded-full bg-surface border border-outline">
-                        greet_pip.py
+                        {lesson.pythonTask.filename}
                       </span>
                     </div>
                     <span className="text-xs font-extrabold text-ink-muted">
@@ -506,13 +520,15 @@ export default function SampleLessonPage() {
                     onChange={handleCodeChange}
                     errorLine={runner.error?.lineNumber ?? null}
                     ariaLabel="Lesson Python editor"
-                    minHeight="180px"
+                    minHeight="190px"
                   />
 
                   <div className="p-3.5 bg-surface border-t-2 border-outline flex flex-wrap gap-2.5">
                     <Button
                       variant="success"
-                      onClick={() => checkCode(code, BEGINNER_EXERCISE.tests)}
+                      onClick={() =>
+                        checkCode(code, lesson.pythonTask!.tests)
+                      }
                       disabled={runner.status === "loading" || isBusy}
                     >
                       <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
@@ -533,8 +549,8 @@ export default function SampleLessonPage() {
                     <Button
                       variant="ghost"
                       onClick={() => {
-                        clearDraft(DRAFT_SCOPE);
-                        setCode(BEGINNER_EXERCISE.starter);
+                        clearDraft(draftScope);
+                        setCode(lesson.pythonTask!.starter);
                         clearOutput();
                       }}
                     >
@@ -544,25 +560,28 @@ export default function SampleLessonPage() {
                   </div>
                 </Card>
 
-                <InteractiveConsole runner={runner} onSubmitInput={submitInput} />
+                <InteractiveConsole
+                  runner={runner}
+                  onSubmitInput={submitInput}
+                />
               </div>
             </div>
 
             <div className="flex flex-wrap justify-between gap-3">
-              <Button variant="secondary" onClick={() => setStep(2)}>
+              <Button variant="secondary" onClick={goPrev}>
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                Back to Predict
+                Back
               </Button>
-              <Button size="lg" onClick={() => setStep(4)}>
-                Finish: 3-Question Quiz
+              <Button size="lg" onClick={goNext}>
+                Next: {stages[stageIdx + 1]?.label}
                 <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </Button>
             </div>
           </div>
         )}
 
-        {/* STEP 4: 3 RECALL QUESTIONS */}
-        {step === 4 && (
+        {/* STAGE: 3 RECALL QUESTIONS */}
+        {currentStage.kind === "quiz" && (
           <div className="space-y-5 animate-pop-in">
             <Card tone="gold" className="flex items-center gap-4">
               <PipMascot expression={pipExpression} size={80} animate />
@@ -571,13 +590,13 @@ export default function SampleLessonPage() {
                   3 Quick Recall Questions
                 </h2>
                 <p className="text-sm font-semibold">
-                  Score: {quizCorrectCount} / {RECALL_QUESTIONS.length} correct!
+                  Score: {quizCorrectCount} / {lesson.recall.length} correct!
                 </p>
               </div>
             </Card>
 
             <div className="space-y-4">
-              {RECALL_QUESTIONS.map((item, qIdx) => {
+              {lesson.recall.map((item, qIdx) => {
                 const picked = quizAnswers[qIdx];
                 return (
                   <Card key={item.q} className="space-y-3">
@@ -617,17 +636,27 @@ export default function SampleLessonPage() {
             </div>
 
             <div className="flex flex-wrap justify-between gap-3">
-              <Button variant="secondary" onClick={() => setStep(3)}>
+              <Button variant="secondary" onClick={goPrev}>
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                Back to Python
+                Back
               </Button>
-              <Link
-                href="/map"
-                className="inline-flex items-center justify-center gap-2 min-h-[52px] px-6 rounded-[var(--radius-lg)] bg-primary text-primary-fg font-display font-extrabold border-[2.5px] border-outline storybook-btn"
-              >
-                Back to Adventure Map
-                <ArrowRight className="w-5 h-5" aria-hidden="true" />
-              </Link>
+              <div className="flex flex-wrap gap-3">
+                <Link
+                  href="/map"
+                  className="inline-flex items-center justify-center gap-2 min-h-[52px] px-5 rounded-[var(--radius-lg)] bg-surface text-ink font-display font-extrabold border-[2.5px] border-outline storybook-btn"
+                >
+                  Adventure Map
+                </Link>
+                {lesson.nextLessonId && (
+                  <Link
+                    href={`/lesson/${lesson.nextLessonId}`}
+                    className="inline-flex items-center justify-center gap-2 min-h-[52px] px-6 rounded-[var(--radius-lg)] bg-primary text-primary-fg font-display font-extrabold border-[2.5px] border-outline storybook-btn"
+                  >
+                    Next Lesson
+                    <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                  </Link>
+                )}
+              </div>
             </div>
           </div>
         )}
