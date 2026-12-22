@@ -2,6 +2,7 @@ import React from "react";
 
 interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   padded?: boolean;
+  interactive?: boolean;
   tone?: "default" | "alt" | "gold" | "info";
 }
 
@@ -14,6 +15,7 @@ const toneClasses = {
 
 export function Card({
   padded = true,
+  interactive = false,
   tone = "default",
   className = "",
   children,
@@ -21,7 +23,7 @@ export function Card({
 }: CardProps) {
   return (
     <div
-      className={`rounded-[var(--radius-lg)] border-[2.5px] border-outline shadow-[var(--shadow-chunky)] ${toneClasses[tone]} ${padded ? "p-5" : ""} ${className}`}
+      className={`storybook-card ${interactive ? "storybook-card-interactive" : ""} ${toneClasses[tone]} ${padded ? "p-5 sm:p-6" : ""} ${className}`}
       {...props}
     >
       {children}

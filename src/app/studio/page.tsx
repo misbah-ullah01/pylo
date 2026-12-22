@@ -7,13 +7,15 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Tabs } from "@/components/ui/Tabs";
 
-const sampleTurtleCode = `import turtle
-
-t = turtle.Turtle()
-for side in range(4):
-    t.forward(80)
-    t.right(90)
-print("Garden bed ready!")`;
+const sampleTurtleLines = [
+  "import turtle",
+  "",
+  "t = turtle.Turtle()",
+  "for side in range(4):",
+  "    t.forward(80)",
+  "    t.right(90)",
+  'print("Garden bed ready!")',
+];
 
 export default function PlaygroundPage() {
   const [mode, setMode] = useState("python");
@@ -22,10 +24,10 @@ export default function PlaygroundPage() {
   );
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="min-h-screen text-ink">
       <AppHeader />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
@@ -85,9 +87,27 @@ export default function PlaygroundPage() {
                   label: "Python Code",
                   content: (
                     <Card padded={false} className="overflow-hidden">
-                      <pre className="p-4 bg-code-bg text-[var(--text-on-code)] font-mono text-sm leading-relaxed min-h-[260px] overflow-x-auto">
-                        <code>{sampleTurtleCode}</code>
-                      </pre>
+                      <div className="flex items-center justify-between px-4 py-2.5 bg-surface-alt border-b-2 border-outline">
+                        <span className="font-mono font-bold text-xs px-2.5 py-0.5 rounded-full bg-surface border border-outline">
+                          garden_sketch.py
+                        </span>
+                        <span className="text-xs font-extrabold text-ink-muted">
+                          Pyodide Web Worker (Phase 2)
+                        </span>
+                      </div>
+                      <div className="p-4 bg-code-bg text-[var(--text-on-code)] font-mono text-sm leading-relaxed min-h-[260px] overflow-x-auto">
+                        {sampleTurtleLines.map((line, i) => (
+                          <div key={i} className="flex gap-4">
+                            <span
+                              aria-hidden="true"
+                              className="select-none text-slate-400 w-5 text-right shrink-0"
+                            >
+                              {i + 1}
+                            </span>
+                            <code>{line || " "}</code>
+                          </div>
+                        ))}
+                      </div>
                     </Card>
                   ),
                 },
@@ -95,20 +115,32 @@ export default function PlaygroundPage() {
                   id: "blocks",
                   label: "Blocks + Live Python",
                   content: (
-                    <Card className="space-y-3 min-h-[260px]">
-                      <p className="text-sm font-bold text-ink-muted">
+                    <Card className="space-y-4 min-h-[304px]">
+                      <p className="text-sm font-extrabold text-ink-muted">
                         Blockly workspace preview (wired in Phase 2):
                       </p>
-                      <div className="space-y-2">
-                        <div className="inline-block px-4 py-2.5 rounded-xl bg-primary text-primary-fg font-display font-bold border-2 border-outline shadow-[var(--shadow-chunky-sm)]">
-                          repeat 4 times
+                      <div className="space-y-2.5">
+                        <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-primary text-primary-fg font-display font-extrabold border-[2.5px] border-outline shadow-[var(--shadow-chunky-sm)]">
+                          <span>repeat</span>
+                          <span className="px-2 py-0.5 rounded-lg bg-surface text-ink border border-outline text-sm">
+                            4
+                          </span>
+                          <span>times</span>
                         </div>
-                        <div className="ml-6 flex flex-col items-start gap-2">
-                          <div className="px-4 py-2 rounded-xl bg-warm text-warm-fg font-display font-bold border-2 border-outline">
-                            move forward 80 steps
+                        <div className="ml-6 pl-4 border-l-4 border-primary space-y-2.5">
+                          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-warm text-warm-fg font-display font-extrabold border-[2.5px] border-outline shadow-[var(--shadow-chunky-sm)]">
+                            <span>move forward</span>
+                            <span className="px-2 py-0.5 rounded-lg bg-surface text-ink border border-outline text-sm">
+                              80
+                            </span>
                           </div>
-                          <div className="px-4 py-2 rounded-xl bg-warm text-warm-fg font-display font-bold border-2 border-outline">
-                            turn right 90°
+                          <div>
+                            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-warm text-warm-fg font-display font-extrabold border-[2.5px] border-outline shadow-[var(--shadow-chunky-sm)]">
+                              <span>turn right</span>
+                              <span className="px-2 py-0.5 rounded-lg bg-surface text-ink border border-outline text-sm">
+                                90°
+                              </span>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -125,31 +157,56 @@ export default function PlaygroundPage() {
               <h2 className="text-lg font-display font-extrabold">
                 Turtle Canvas Preview
               </h2>
-              <div className="rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline p-6 flex items-center justify-center min-h-[190px]">
+              <div className="rounded-[var(--radius-md)] bg-surface-alt border-[2.5px] border-outline p-5 flex items-center justify-center min-h-[205px]">
                 <svg
-                  width="140"
-                  height="140"
-                  viewBox="0 0 140 140"
+                  width="160"
+                  height="160"
+                  viewBox="0 0 160 160"
                   role="img"
-                  aria-label="Turtle drawing of a green square garden bed"
+                  aria-label="Turtle drawing of a square garden bed on a grid"
                 >
+                  {/* Subtle coordinate grid */}
+                  {[40, 80, 120].map((pos) => (
+                    <React.Fragment key={pos}>
+                      <line
+                        x1={pos}
+                        y1="10"
+                        x2={pos}
+                        y2="150"
+                        stroke="var(--border-subtle)"
+                        strokeWidth="1.2"
+                        strokeDasharray="3 3"
+                      />
+                      <line
+                        x1="10"
+                        y1={pos}
+                        x2="150"
+                        y2={pos}
+                        stroke="var(--border-subtle)"
+                        strokeWidth="1.2"
+                        strokeDasharray="3 3"
+                      />
+                    </React.Fragment>
+                  ))}
                   <rect
-                    x="30"
-                    y="30"
+                    x="40"
+                    y="40"
                     width="80"
                     height="80"
-                    rx="4"
+                    rx="6"
                     fill="none"
                     stroke="var(--accent-primary)"
-                    strokeWidth="5"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
                   />
-                  <circle
-                    cx="30"
-                    cy="30"
-                    r="8"
+                  {/* Turtle arrow sprite */}
+                  <polygon
+                    points="40,28 52,40 40,52 34,40"
                     fill="var(--accent-warm)"
                     stroke="var(--border-chunky)"
                     strokeWidth="2.5"
+                    strokeLinejoin="round"
                   />
                 </svg>
               </div>
@@ -159,7 +216,7 @@ export default function PlaygroundPage() {
               <h2 className="text-base font-display font-extrabold">Console</h2>
               <p
                 role="status"
-                className="p-3 rounded-[var(--radius-sm)] bg-code-bg text-[var(--text-on-code)] font-mono text-xs"
+                className="p-3.5 rounded-[var(--radius-sm)] bg-code-bg text-[var(--text-on-code)] font-mono text-xs"
               >
                 &gt; {statusMessage}
               </p>

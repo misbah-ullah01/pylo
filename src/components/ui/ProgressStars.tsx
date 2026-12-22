@@ -7,9 +7,9 @@ interface ProgressStarsProps {
 }
 
 const sizePx = {
-  sm: 20,
-  md: 28,
-  lg: 36,
+  sm: 22,
+  md: 30,
+  lg: 38,
 };
 
 export function ProgressStars({
@@ -32,17 +32,29 @@ export function ProgressStars({
             key={starIndex}
             width={px}
             height={px}
-            viewBox="0 0 24 24"
+            viewBox="0 0 26 26"
             aria-hidden="true"
-            className="shrink-0"
+            className={`shrink-0 transition-transform duration-[var(--duration-bouncy)] ease-[var(--ease-bouncy)] ${
+              filled ? "scale-105 drop-shadow-[0_2px_0_rgba(30,36,54,0.35)]" : "opacity-80"
+            }`}
           >
             <path
-              d="M12 2.5L14.9 8.4L21.4 9.3L16.7 13.9L17.8 20.4L12 17.3L6.2 20.4L7.3 13.9L2.6 9.3L9.1 8.4L12 2.5Z"
+              d="M13 2.5L16.1 8.8L23 9.8L18 14.7L19.2 21.6L13 18.3L6.8 21.6L8 14.7L3 9.8L9.9 8.8L13 2.5Z"
               fill={filled ? "var(--accent-gold)" : "var(--bg-surface-alt)"}
               stroke="var(--border-chunky)"
-              strokeWidth="2"
+              strokeWidth="2.1"
               strokeLinejoin="round"
             />
+            {filled && (
+              <path
+                d="M13 5.2L14.9 9.2L18.5 9.8"
+                stroke="#FFFBEB"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                fill="none"
+                opacity="0.85"
+              />
+            )}
           </svg>
         );
       })}

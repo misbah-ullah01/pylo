@@ -41,7 +41,7 @@ export function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
@@ -50,7 +50,7 @@ export function Dialog({
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg storybook-card p-6 bg-surface text-ink max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-lg storybook-card animate-pop-in p-6 bg-surface text-ink max-h-[90vh] overflow-y-auto"
       >
         <div className="flex items-start justify-between gap-4 mb-4">
           <div>
@@ -68,7 +68,7 @@ export function Dialog({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-full bg-surface-alt text-ink border-2 border-outline hover:opacity-90 cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-full bg-surface-alt text-ink border-2 border-outline storybook-btn cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>

@@ -1,7 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { Download, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  BookOpen,
+  Download,
+  Flame,
+  ShieldCheck,
+  Star,
+  Trash2,
+} from "lucide-react";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -20,8 +27,12 @@ export default function ParentDashboardPage() {
     sampleParentChildren.find((c) => c.id === selectedChildId) ??
     sampleParentChildren[0];
 
+  const completionPct = Math.round(
+    (child.lessonsCompleted / child.totalLessons) * 100,
+  );
+
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="min-h-screen text-ink">
       <AppHeader />
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
@@ -39,7 +50,7 @@ export default function ParentDashboardPage() {
           <div
             role="group"
             aria-label="Select child profile"
-            className="flex flex-wrap gap-2"
+            className="flex flex-wrap gap-2.5"
           >
             {sampleParentChildren.map((c) => {
               const active = c.id === child.id;
@@ -65,36 +76,75 @@ export default function ParentDashboardPage() {
           aria-label={`${child.nickname}'s learning summary`}
           className="grid grid-cols-1 sm:grid-cols-3 gap-4"
         >
-          <Card>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-              Lessons Finished
-            </p>
-            <p className="text-3xl font-display font-extrabold mt-1">
+          <Card interactive className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
+                Lessons Finished
+              </p>
+              <span
+                aria-hidden="true"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-info-bg border-2 border-outline"
+              >
+                <BookOpen className="w-4 h-4 text-info-text" />
+              </span>
+            </div>
+            <p className="text-3xl font-display font-extrabold">
               {child.lessonsCompleted} / {child.totalLessons}
             </p>
-            <p className="text-sm text-ink-muted mt-1">{child.currentWorld}</p>
+            <div
+              role="progressbar"
+              aria-label="Course completion percentage"
+              aria-valuenow={completionPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-3 w-full rounded-full bg-surface-alt border-2 border-outline overflow-hidden"
+            >
+              <div
+                className="h-full bg-primary transition-all duration-300"
+                style={{ width: `${completionPct}%` }}
+              />
+            </div>
+            <p className="text-sm font-semibold text-ink-muted">
+              {child.currentWorld}
+            </p>
           </Card>
 
-          <Card>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-              Stars Earned
-            </p>
-            <p className="text-3xl font-display font-extrabold mt-1">
+          <Card interactive className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
+                Stars Earned
+              </p>
+              <span
+                aria-hidden="true"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-gold-bg border-2 border-outline"
+              >
+                <Star className="w-4 h-4 text-gold fill-gold" />
+              </span>
+            </div>
+            <p className="text-3xl font-display font-extrabold">
               {child.starsEarned} ★
             </p>
-            <p className="text-sm text-ink-muted mt-1">
+            <p className="text-sm font-semibold text-ink-muted">
               Core lessons unlock by passing
             </p>
           </Card>
 
-          <Card>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-              Practice Streak
-            </p>
-            <p className="text-3xl font-display font-extrabold mt-1">
+          <Card interactive className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
+                Practice Streak
+              </p>
+              <span
+                aria-hidden="true"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-surface-alt border-2 border-outline"
+              >
+                <Flame className="w-4 h-4 text-warm" />
+              </span>
+            </div>
+            <p className="text-3xl font-display font-extrabold">
               {child.streakDays} days
             </p>
-            <p className="text-sm text-ink-muted mt-1">
+            <p className="text-sm font-semibold text-ink-muted">
               {child.freezesLeft} rest freeze available
             </p>
           </Card>
@@ -102,22 +152,22 @@ export default function ParentDashboardPage() {
 
         {/* Strengths & Needs Practice */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Card tone="info" className="space-y-2">
+          <Card tone="info" className="space-y-2.5">
             <h2 className="text-xl font-display font-extrabold">
               What {child.nickname} Is Great At
             </h2>
-            <ul className="list-disc pl-5 space-y-1.5 text-sm font-semibold">
+            <ul className="list-disc pl-5 space-y-1.5 text-sm font-bold">
               {child.strengths.map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
           </Card>
 
-          <Card tone="alt" className="space-y-2">
+          <Card tone="alt" className="space-y-2.5">
             <h2 className="text-xl font-display font-extrabold">
               Where Extra Practice Helps
             </h2>
-            <ul className="list-disc pl-5 space-y-1.5 text-sm font-semibold">
+            <ul className="list-disc pl-5 space-y-1.5 text-sm font-bold">
               {child.needsPractice.map((item) => (
                 <li key={item}>{item}</li>
               ))}
@@ -132,11 +182,11 @@ export default function ParentDashboardPage() {
             {child.recentActivity.map((item, idx) => (
               <li
                 key={idx}
-                className="p-3 rounded-[var(--radius-md)] bg-surface-alt border border-outline-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                className="p-3.5 rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2"
               >
                 <div>
-                  <p className="font-bold text-sm">{item.summary}</p>
-                  <p className="text-xs text-ink-muted">
+                  <p className="font-extrabold text-sm">{item.summary}</p>
+                  <p className="text-xs font-semibold text-ink-muted">
                     {item.when} • {item.hintsUsed}{" "}
                     {item.hintsUsed === 1 ? "hint" : "hints"} used
                   </p>
@@ -153,7 +203,7 @@ export default function ParentDashboardPage() {
             <h2 className="text-xl font-display font-extrabold">
               Privacy &amp; Data Controls
             </h2>
-            <p className="text-sm text-ink-muted mt-1">
+            <p className="text-sm font-semibold text-ink-muted mt-1">
               We store only nickname, avatar, grade, and lesson results — never
               child source code, ads, or trackers.
             </p>
@@ -162,7 +212,7 @@ export default function ParentDashboardPage() {
           {notice && (
             <p
               role="status"
-              className="p-3 rounded-[var(--radius-sm)] bg-success-bg border-2 border-success text-sm font-bold text-ink"
+              className="p-3.5 rounded-[var(--radius-sm)] bg-success-bg border-2 border-success text-sm font-extrabold text-ink animate-pop-in"
             >
               {notice}
             </p>
