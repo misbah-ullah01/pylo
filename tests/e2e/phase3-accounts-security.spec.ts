@@ -31,9 +31,9 @@ test("Phase 3 E2E: Parent OTP sign-up, header updates, smooth nickname typing, 4
   await pageA.getByRole("button", { name: /Verify & Continue/i }).click();
   await expect(pageA).toHaveURL(/\/profiles/);
 
-  // Header reflects signed-in Parent Mode (no "Parent Login" button!)
+  // Header reflects signed-in Parent Mode (no "Sign In" button!)
   await expect(pageA.getByRole("link", { name: "Parent Area" })).toBeVisible();
-  await expect(pageA.getByRole("link", { name: "Parent Login" })).toHaveCount(0);
+  await expect(pageA.getByRole("link", { name: "Sign In" })).toHaveCount(0);
 
   // 3. Give verifiable parental consent & set 4-digit Parent Lock PIN
   const boxes = pageA.getByRole("checkbox");
@@ -73,9 +73,9 @@ test("Phase 3 E2E: Parent OTP sign-up, header updates, smooth nickname typing, 4
   await expect(pageA.getByTestId("map-stars-count")).toContainText("0 Stars");
   await expect(pageA.getByTestId("map-streak-count")).toContainText("0-Day Streak");
   await expect(pageA.getByTestId("map-freeze-count")).toContainText("0 Freezes");
-  // Header shows Hassan's child pill + Parent Lock (NOT Parent Login)
+  // Header shows Hassan's child pill + Parent Lock (NOT Sign In)
   await expect(pageA.getByRole("link", { name: "Parent Lock" })).toBeVisible();
-  await expect(pageA.getByRole("link", { name: "Parent Login" })).toHaveCount(0);
+  await expect(pageA.getByRole("link", { name: "Sign In" })).toHaveCount(0);
 
   // 6. Child CANNOT enter /parent or call parent APIs without Parent Re-Auth!
   await pageA.goto("/parent", { waitUntil: "networkidle" });

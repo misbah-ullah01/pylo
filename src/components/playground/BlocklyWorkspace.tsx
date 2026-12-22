@@ -288,13 +288,17 @@ export function BlocklyWorkspace({
 
     const workspace = Blockly.inject(containerRef.current, {
       toolbox: TOOLBOX,
+      media: "/blockly-media/", // Self-hosted so COEP: require-corp never blocks sprites!
       renderer: "zelos", // Scratch-style chunky, rounded, kid-friendly blocks!
       theme: getPyloBlocklyTheme(),
       trashcan: true,
       move: {
-        scrollbars: false, // Prevents stuck grey scrollbar bars across the middle of the canvas
+        scrollbars: {
+          horizontal: true,
+          vertical: true,
+        },
         drag: true,
-        wheel: false,
+        wheel: true,
       },
       grid: {
         spacing: 22,

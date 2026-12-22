@@ -251,11 +251,49 @@ h4,
   animation: pulse-ring 2.6s ease-in-out infinite;
 }
 
-/* Hide Blockly's floating flyout/workspace scrollbars so no grey bar ever sticks in the middle */
+/* Hide Blockly's floating flyout/workspace scrollbars while keeping smooth drag-to-pan */
 .blocklyFlyoutScrollbar,
 .blocklyScrollbarVertical,
 .blocklyScrollbarHorizontal {
   display: none !important;
+}
+
+/* Make Blockly's category sidebar chunky, colourful, and kid-friendly */
+.blocklyToolboxDiv {
+  padding: 10px 8px !important;
+  border-right: 2.5px solid var(--border-chunky) !important;
+  background-color: #f5ebd4 !important;
+}
+
+.blocklyTreeRow {
+  height: auto !important;
+  line-height: 1.3 !important;
+  padding: 10px 12px !important;
+  margin: 0 0 8px 0 !important;
+  border-radius: 14px !important;
+  border: 2px solid #1e2436 !important;
+  border-left-width: 8px !important;
+  background-color: #ffffff !important;
+  box-shadow: 0 3px 0 #1e2436 !important;
+  cursor: pointer !important;
+  transition: transform 120ms ease, background-color 120ms ease !important;
+}
+
+.blocklyTreeRow:hover {
+  transform: translateY(-1px);
+  background-color: #fff8eb !important;
+}
+
+.blocklyTreeRow.blocklyTreeSelected {
+  background-color: #dff3ff !important;
+  transform: translateY(1px);
+}
+
+.blocklyTreeLabel {
+  font-family: var(--font-display) !important;
+  font-weight: 800 !important;
+  font-size: 14px !important;
+  color: #1a2030 !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

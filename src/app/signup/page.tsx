@@ -85,7 +85,7 @@ export default function SignUpPage() {
 
           <p className="text-sm font-semibold text-ink-muted">
             Only parents or teachers create Pylo accounts. Children never need an
-            email address or password — they sign in with a fun 4-picture PIN.
+            email address or password — they sign in with a simple 4-digit PIN.
           </p>
 
           <form onSubmit={handleSubmit} className="space-y-4">

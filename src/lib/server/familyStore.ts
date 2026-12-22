@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { LESSONS_BY_ID, isLessonUnlocked } from "@/data/curriculum";
 import {
   OTP_EXPIRY_MS,
+  OTP_MAX_PER_IP_WINDOW,
   OTP_MAX_PER_WINDOW,
   OTP_RATE_WINDOW_MS,
   OTP_RESEND_COOLDOWN_MS,
@@ -170,7 +171,10 @@ export class FamilySecurityStore {
           };
         }
       }
-      if (history.length >= OTP_MAX_PER_WINDOW) {
+      const maxForKey = key.startsWith("ip:")
+        ? OTP_MAX_PER_IP_WINDOW
+        : OTP_MAX_PER_WINDOW;
+      if (history.length >= maxForKey) {
         const oldest = history[0];
         const wait = Math.ceil((OTP_RATE_WINDOW_MS - (now - oldest)) / 1000);
         return {

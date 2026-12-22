@@ -4,7 +4,8 @@ export const PRIVACY_NOTICE_VERSION = "2026-12-v1";
 export const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes max
 export const OTP_RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds
 export const OTP_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-export const OTP_MAX_PER_WINDOW = 5;
+export const OTP_MAX_PER_WINDOW = 5; // per email
+export const OTP_MAX_PER_IP_WINDOW = 25; // shared Wi-Fi / dev-friendly IP cap
 export const PIN_MAX_FAILED_ATTEMPTS = 5;
 export const PIN_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
 

@@ -135,7 +135,7 @@ export function AppHeader() {
               href="/signup"
               className="hidden sm:inline-flex items-center justify-center min-h-[44px] px-4 rounded-full bg-warm text-warm-fg border-[2.5px] border-outline storybook-btn font-display font-extrabold text-sm"
             >
-              Parent Login
+              Sign In
             </Link>
           ) : session.activeChild && !session.parentGateUnlocked ? (
             <>

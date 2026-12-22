@@ -44,7 +44,7 @@ export default function PrivacyNoticePage() {
               </li>
               <li>
                 <strong>Child profile:</strong> Only a nickname, preset avatar,
-                grade (4–7), hashed 4-picture PIN, and learning results (stars,
+                grade (4–7), hashed 4-digit PIN, and learning results (stars,
                 streaks, completed lessons).
               </li>
               <li>
