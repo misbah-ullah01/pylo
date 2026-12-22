@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { Play, RotateCcw, Save, Square } from "lucide-react";
+import { Play, RotateCcw, Save, Sparkles, Square } from "lucide-react";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -33,7 +33,11 @@ const BlocklyWorkspace = dynamic(
   },
 );
 
-const DEFAULT_STUDIO_PYTHON = `import turtle
+const STUDIO_PRESETS = [
+  {
+    id: "square",
+    label: "Square Garden",
+    code: `import turtle
 
 t = turtle.Turtle()
 t.color("#0d7a70")
@@ -41,8 +45,38 @@ for side in range(4):
     t.forward(70)
     t.right(90)
 print("Garden bed ready!")
-`;
+`,
+  },
+  {
+    id: "star",
+    label: "Golden Star",
+    code: `import turtle
 
+t = turtle.Turtle()
+t.color("#f59e0b")
+for point in range(5):
+    t.forward(90)
+    t.right(144)
+print("Twinkle star drawn!")
+`,
+  },
+  {
+    id: "salam",
+    label: "Say Salam",
+    code: `print("Salam from Pylo!")
+print("I am learning Python step by step.")
+`,
+  },
+  {
+    id: "ask-name",
+    label: "Ask My Name",
+    code: `name = input("What is your name? ")
+print("Welcome to Pylo,", name + "!")
+`,
+  },
+];
+
+const DEFAULT_STUDIO_PYTHON = STUDIO_PRESETS[0].code;
 const PYTHON_DRAFT_SCOPE = "studio:python";
 const BLOCKS_DRAFT_SCOPE = "studio:blocks";
 
@@ -133,6 +167,28 @@ export default function PlaygroundPage() {
               Reset
             </Button>
           </div>
+        </div>
+
+        {/* Fun One-Click Interactive Presets */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-ink-muted mr-1">
+            <Sparkles className="w-4 h-4 text-gold" aria-hidden="true" />
+            Try an Idea:
+          </span>
+          {STUDIO_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => {
+                setMode("python");
+                handlePythonChange(preset.code);
+                setDraftNotice(`Loaded "${preset.label}" — press Run to try it!`);
+              }}
+              className="min-h-[44px] px-3.5 rounded-full bg-surface text-ink border-2 border-outline storybook-btn font-display font-extrabold text-xs sm:text-sm cursor-pointer"
+            >
+              {preset.label}
+            </button>
+          ))}
         </div>
 
         {draftNotice && (

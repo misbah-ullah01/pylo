@@ -4,18 +4,8 @@
 
 :root,
 [data-theme="light"] {
-  --bg-canvas: #fff7e6;
-  --bg-canvas-glow: radial-gradient(
-      900px 420px at 15% -5%,
-      rgba(251, 191, 36, 0.22),
-      transparent 65%
-    ),
-    radial-gradient(
-      760px 380px at 90% 10%,
-      rgba(20, 184, 166, 0.14),
-      transparent 60%
-    );
-  --bg-dot-color: rgba(35, 41, 58, 0.055);
+  --bg-canvas: #fff8eb;
+  --bg-dot-color: rgba(30, 36, 54, 0.05);
   --bg-surface: #ffffff;
   --bg-surface-alt: #f5ebd4;
   --bg-code: #141c2f;
@@ -74,19 +64,9 @@
 }
 
 [data-theme="dark"] {
-  --bg-canvas: #0f1626;
-  --bg-canvas-glow: radial-gradient(
-      900px 440px at 18% -8%,
-      rgba(45, 212, 191, 0.16),
-      transparent 65%
-    ),
-    radial-gradient(
-      760px 400px at 88% 8%,
-      rgba(251, 146, 60, 0.13),
-      transparent 60%
-    );
-  --bg-dot-color: rgba(148, 163, 184, 0.08);
-  --bg-surface: #182238;
+  --bg-canvas: #0d1322;
+  --bg-dot-color: rgba(148, 163, 184, 0.075);
+  --bg-surface: #172036;
   --bg-surface-alt: #22304d;
   --bg-code: #0b101c;
   --text-primary: #f8fafc;
@@ -167,10 +147,8 @@
 html,
 body {
   background-color: var(--bg-canvas);
-  background-image: var(--bg-canvas-glow),
-    radial-gradient(var(--bg-dot-color) 1.25px, transparent 1.25px);
-  background-size: 100% 100%, 24px 24px;
-  background-attachment: fixed;
+  background-image: radial-gradient(var(--bg-dot-color) 1.25px, transparent 1.25px);
+  background-size: 24px 24px;
   color: var(--text-primary);
   font-family: var(--font-sans);
   overflow-x: clip;

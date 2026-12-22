@@ -146,35 +146,59 @@ test("Studio Blocks: Blockly workspace generates live Python and runs turtle dra
   await expect(page.getByTestId("turtle-line")).toHaveCount(4);
 });
 
-test("Lesson Test Runner: wrong solution fails with friendly TypeError, reference solution passes visible & hidden tests", async ({
+test("Lesson Interactive Flow: Story, Robot Maze Game, Predict, beginner print() check, and Recall Quiz", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.goto("/lesson/sample", { waitUntil: "domcontentloaded" });
+  await page.goto("/lesson/sample", { waitUntil: "networkidle" });
+
+  // Step 1: Story & Interactive Theory cards (no type casting!)
+  await expect(page.getByText("How Do Computers Understand Us?")).toBeVisible();
+  await page.getByRole("button", { name: "Play the Robot Game" }).click();
+
+  // Step 2: Play the Robot Maze Game
+  await expect(page.getByTestId("robot-maze-game")).toBeVisible();
+  await page.getByRole("button", { name: "Run Robot" }).click();
+  await expect(page.getByTestId("robot-maze-status")).toContainText(
+    "reached the flag",
+    { timeout: 10000 },
+  );
+
+  // Step 3: Predict Puzzle
+  await page.getByRole("button", { name: "Next: Predict Puzzle" }).click();
+  await page.getByRole("button", { name: 'print("Salam!")' }).click();
+  await expect(
+    page.getByText("Spot on! Python loves quotes around text."),
+  ).toBeVisible();
+
+  // Step 4: Beginner print() exercise (no int(input()) type casting!)
+  await page.getByRole("button", { name: "Try Your First Python Line" }).click();
   await waitForPyodideReady(page);
 
-  // Wrong solution from Brief Section G: multiplying two strings raises TypeError
-  await setCodeMirrorValue(
-    page,
-    "price = input()\ncount = input()\nprint(price * count)\n",
-  );
+  // Starter print("Hello") fails cleanly
   await page.getByRole("button", { name: "Check Solution" }).click();
-  await expect(page.getByTestId("friendly-error-box")).toContainText(
-    "These kinds of values don't work together. Is one of them text?",
-    { timeout: 15000 },
-  );
-  await expect(page.getByTestId("raw-error-output")).toContainText("TypeError");
+  await expect(
+    page.locator('[data-testid="exercise-test-list"] [aria-label="Failed"]'),
+  ).toHaveCount(1, { timeout: 15000 });
 
-  // Reference solution from Brief Section G passes visible + 2 hidden tests
-  await setCodeMirrorValue(
-    page,
-    "price = int(input())\ncount = int(input())\nprint(price * count)\n",
-  );
+  // Beginner solution print("Salam, Pip!") passes
+  await setCodeMirrorValue(page, 'print("Salam, Pip!")\n');
   await page.getByRole("button", { name: "Check Solution" }).click();
-  await expect(page.getByText(/All 3 mango shop tests passed/i)).toBeVisible({
-    timeout: 15000,
-  });
+  await expect(page.getByText(/greeted Pip/i)).toBeVisible({ timeout: 15000 });
   await expect(
     page.locator('[data-testid="exercise-test-list"] [aria-label="Passed"]'),
-  ).toHaveCount(3);
+  ).toHaveCount(1);
+
+  // Step 5: 3-Question Recall Quiz
+  await page.getByRole("button", { name: "Finish: 3-Question Quiz" }).click();
+  await page
+    .getByRole("button", { name: "A list of clear steps in the right order" })
+    .click();
+  await page
+    .getByRole("button", {
+      name: "A mistake in your instructions that you can fix",
+    })
+    .click();
+  await page.getByRole("button", { name: 'print("Hi")' }).click();
+  await expect(page.getByText("Score: 3 / 3 correct!")).toBeVisible();
 });
