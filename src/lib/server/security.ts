@@ -1,13 +1,8 @@
 import crypto from "node:crypto";
 
 export const PRIVACY_NOTICE_VERSION = "2026-12-v1";
-export const OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes max
-export const OTP_RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds
-export const OTP_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-export const OTP_MAX_PER_WINDOW = 5; // per email
-export const OTP_MAX_PER_IP_WINDOW = 25; // shared Wi-Fi / dev-friendly IP cap
-export const PIN_MAX_FAILED_ATTEMPTS = 5;
-export const PIN_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
+export const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+export const AUTH_MAX_FAILED_LOGINS = 10; // per email/IP window
 
 export const VALID_AVATAR_IDS = new Set<string>([
   "snow-leopard",
@@ -18,8 +13,6 @@ export const VALID_AVATAR_IDS = new Set<string>([
   "astronaut",
 ]);
 
-export const FOUR_DIGIT_PIN_REGEX = /^\d{4}$/;
-
 function getSessionSecret(): string {
   return (
     process.env.PYLO_SESSION_SECRET ||
@@ -27,42 +20,52 @@ function getSessionSecret(): string {
   );
 }
 
+export function getAdminEmails(): Set<string> {
+  return new Set(
+    (process.env.PYLO_ADMIN_EMAILS || "misbahu094@gmail.com")
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+
+export function isAdminEmail(email: string): boolean {
+  return getAdminEmails().has(email.trim().toLowerCase());
+}
+
 /**
- * Hash a 4-digit child PIN using salted scrypt (never stored in plaintext).
+ * Hash a user password using salted scrypt (never stored in plaintext).
  */
-export function hashChildPin(pin: string): string {
-  if (!FOUR_DIGIT_PIN_REGEX.test(pin)) {
-    throw new Error("Child PIN must be exactly 4 digits.");
+export function hashPassword(password: string): string {
+  if (password.length < 8 || password.length > 128) {
+    throw new Error("Password must be between 8 and 128 characters.");
   }
   const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(pin, salt, 32).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
   return `scrypt$${salt}$${derived}`;
 }
 
-export function verifyChildPinHash(pin: string, storedHash: string): boolean {
-  if (!FOUR_DIGIT_PIN_REGEX.test(pin)) return false;
+export function verifyPasswordHash(
+  password: string,
+  storedHash: string,
+): boolean {
+  if (!password || !storedHash) return false;
   const parts = storedHash.split("$");
   if (parts.length !== 3 || parts[0] !== "scrypt") return false;
   const [, salt, expectedHex] = parts;
-  const derived = crypto.scryptSync(pin, salt, 32);
+  const derived = crypto.scryptSync(password, salt, 64);
   const expected = Buffer.from(expectedHex, "hex");
   if (derived.length !== expected.length) return false;
   return crypto.timingSafeEqual(derived, expected);
 }
 
 export interface SessionPayload {
-  parentId: string;
+  userId: string;
+  name: string;
   email: string;
-  role: "parent" | "admin";
-  mfaVerified?: boolean;
-  activeChildId?: string | null;
-  /**
-   * True when the parent has just verified email OTP.
-   * Set to FALSE the moment a child unlocks their profile, so a child CANNOT
-   * enter /parent, export data, or create/delete profiles without parent re-auth!
-   */
-  parentGateUnlocked: boolean;
-  reauthenticatedAt: number;
+  role: "student" | "admin";
+  avatar: string;
+  grade: number;
   exp: number;
 }
 
@@ -103,39 +106,25 @@ export function verifySessionToken(
       Buffer.from(data, "base64url").toString("utf8"),
     ) as SessionPayload;
     if (typeof parsed.exp !== "number" || parsed.exp <= now) return null;
-    if (!parsed.parentId || !parsed.email) return null;
-    // Backwards-compatible default for pre-gate cookies: unlocked only when no child is active
-    if (typeof parsed.parentGateUnlocked !== "boolean") {
-      parsed.parentGateUnlocked = !parsed.activeChildId;
-    }
+    if (!parsed.userId || !parsed.email || !parsed.role) return null;
     return parsed;
   } catch {
     return null;
   }
 }
 
-export function generateSixDigitOtp(): string {
-  const num = crypto.randomInt(0, 1_000_000);
-  return num.toString().padStart(6, "0");
-}
-
-export async function verifyCaptchaToken(token: string): Promise<boolean> {
-  if (!token || token.trim().length === 0) return false;
-  const secret = process.env.TURNSTILE_SECRET_KEY;
-  if (!secret) {
-    return token === "pylo-human-verified";
-  }
+/**
+ * Defense-in-depth CSRF check for mutating requests (POST, PATCH, DELETE).
+ * Verifies that if an Origin header is present, its host matches the request Host header.
+ */
+export function isSameOriginRequest(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true; // Non-browser / same-origin fetch without Origin header
+  const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
+  if (!host) return false;
   try {
-    const res = await fetch(
-      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ secret, response: token }),
-      },
-    );
-    const json = (await res.json()) as { success?: boolean };
-    return Boolean(json.success);
+    const originHost = new URL(origin).host;
+    return originHost.toLowerCase() === host.toLowerCase();
   } catch {
     return false;
   }

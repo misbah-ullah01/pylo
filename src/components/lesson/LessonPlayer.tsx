@@ -101,8 +101,11 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
       .then((data) => {
         if (!active) return;
         setIsAdmin(Boolean(data?.isAdmin));
-        if (data?.authenticatedChild && data.state) {
-          setLearning(data.state);
+        if (data?.authenticated && data.state) {
+          setLearning({
+            ...data.state,
+            isAuthenticated: true,
+          });
         } else {
           setLearning(loadLocalLearningState());
         }
@@ -157,7 +160,7 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
     }
     const starsToSave = computedStars as 1 | 2 | 3;
 
-    if (learning.isAuthenticatedChild) {
+    if (learning.isAuthenticated) {
       fetch("/api/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -165,7 +168,12 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
       })
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
-          if (data?.state) setLearning(data.state);
+          if (data?.state) {
+            setLearning({
+              ...data.state,
+              isAuthenticated: true,
+            });
+          }
         })
         .catch(() => {});
     } else {
@@ -176,7 +184,7 @@ export function LessonPlayer({ lesson }: LessonPlayerProps) {
     computedStars,
     savedStars,
     lesson.id,
-    learning.isAuthenticatedChild,
+    learning.isAuthenticated,
     progressLoaded,
   ]);
 

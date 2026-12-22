@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ShieldCheck, Sparkles, UserPlus, Users } from "lucide-react";
+import { ArrowRight, ShieldCheck, Sparkles, UserPlus } from "lucide-react";
+import { useSession } from "@/components/auth/SessionProvider";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -15,31 +16,14 @@ import { RobotMazeGame } from "@/components/lesson/RobotMazeGame";
 export default function HomePage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("path");
-  const [signedInMode, setSignedInMode] = useState<"none" | "parent" | "child">(
-    "none",
-  );
-
-  useEffect(() => {
-    fetch("/api/auth/session")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!data?.authenticated) {
-          setSignedInMode("none");
-        } else if (data.activeChild && !data.parentGateUnlocked) {
-          setSignedInMode("child");
-        } else {
-          setSignedInMode("parent");
-        }
-      })
-      .catch(() => {});
-  }, []);
+  const { authenticated, user } = useSession();
 
   return (
     <div className="min-h-screen text-ink">
       <AppHeader />
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-10">
-        {/* Live Session-Aware Hero */}
+        {/* Session-Aware Hero (persisted via SessionProvider — zero flicker!) */}
         <Card
           tone="gold"
           className="flex flex-col md:flex-row items-center gap-6"
@@ -51,49 +35,41 @@ export default function HomePage() {
               Free • Grades 4–7 • 100% Ad-Free &amp; Safe
             </span>
             <h1 className="text-3xl sm:text-5xl font-display font-extrabold leading-tight">
-              Learn Python Like an Adventure!
+              {authenticated && user
+                ? `Welcome back, ${user.name}!`
+                : "Learn Python Like an Adventure!"}
             </h1>
             <p className="text-base sm:text-lg font-semibold text-ink max-w-2xl">
               Start with visual robot games and blocks, cross the bridge to real
               Python in your browser, and finish by exploring how thinking
-              machines work — built for kids with zero coding experience.
+              machines work — built for learners with zero coding experience.
             </p>
             <div className="flex flex-wrap justify-center md:justify-start gap-3 pt-1">
-              {signedInMode === "none" ? (
+              {!authenticated ? (
                 <Link
                   href="/signup"
                   className="inline-flex items-center justify-center gap-2 min-h-[54px] px-7 py-3 rounded-[var(--radius-lg)] bg-primary text-primary-fg font-display font-extrabold text-lg border-[2.5px] border-outline storybook-btn animate-pulse-ring"
                 >
                   <UserPlus className="w-5 h-5" aria-hidden="true" />
-                  Parent Sign-Up (Free)
-                </Link>
-              ) : signedInMode === "parent" ? (
-                <Link
-                  href="/profiles"
-                  className="inline-flex items-center justify-center gap-2 min-h-[54px] px-7 py-3 rounded-[var(--radius-lg)] bg-primary text-primary-fg font-display font-extrabold text-lg border-[2.5px] border-outline storybook-btn animate-pulse-ring"
-                >
-                  <Users className="w-5 h-5" aria-hidden="true" />
-                  Choose Child Profile
+                  Create Free Account
                 </Link>
               ) : (
                 <Link
-                  href="/map"
+                  href="/dashboard"
                   className="inline-flex items-center justify-center gap-2 min-h-[54px] px-7 py-3 rounded-[var(--radius-lg)] bg-primary text-primary-fg font-display font-extrabold text-lg border-[2.5px] border-outline storybook-btn animate-pulse-ring"
                 >
-                  Continue Adventure
+                  Open My Dashboard
                   <ArrowRight className="w-5 h-5" aria-hidden="true" />
                 </Link>
               )}
 
-              {signedInMode !== "child" && (
-                <Link
-                  href="/map"
-                  className="inline-flex items-center justify-center gap-2 min-h-[54px] px-6 py-3 rounded-[var(--radius-lg)] bg-surface text-ink font-display font-extrabold text-lg border-[2.5px] border-outline storybook-btn"
-                >
-                  Explore Adventure Map
-                  <ArrowRight className="w-5 h-5" aria-hidden="true" />
-                </Link>
-              )}
+              <Link
+                href="/map"
+                className="inline-flex items-center justify-center gap-2 min-h-[54px] px-6 py-3 rounded-[var(--radius-lg)] bg-surface text-ink font-display font-extrabold text-lg border-[2.5px] border-outline storybook-btn"
+              >
+                Explore Adventure Map
+                <ArrowRight className="w-5 h-5" aria-hidden="true" />
+              </Link>
 
               <Button variant="secondary" onClick={() => setDialogOpen(true)}>
                 Preview Dialog
@@ -121,7 +97,7 @@ export default function HomePage() {
         {/* Interactive Learning Path */}
         <section aria-labelledby="how-heading" className="space-y-4">
           <h2 id="how-heading" className="text-2xl font-display font-extrabold">
-            How Pylo Teaches Kids Step by Step
+            How Pylo Teaches Coding Step by Step
           </h2>
           <Tabs
             ariaLabel="How Pylo works"
@@ -199,7 +175,7 @@ export default function HomePage() {
           />
         </section>
 
-        {/* Parent Safety Promise */}
+        {/* Privacy Promise */}
         <Card
           tone="info"
           className="flex flex-col sm:flex-row items-center justify-between gap-4"
@@ -211,12 +187,12 @@ export default function HomePage() {
             />
             <div>
               <h2 className="text-xl font-display font-extrabold">
-                Built for Parent Peace of Mind
+                Safe, Ad-Free, Browser-Sandboxed Learning
               </h2>
               <p className="text-sm font-semibold mt-0.5">
-                Parent owns the account (6-digit email OTP + consent). Children
-                have only a nickname, custom avatar, and 4-digit PIN. Parent
-                Dashboard is locked behind parent re-authentication.
+                Zero ads, zero trackers, and 100% browser-sandboxed Python
+                execution. Your progress saves online, while code drafts stay
+                private in your browser for 30 days.
               </p>
             </div>
           </div>
@@ -238,8 +214,8 @@ export default function HomePage() {
         <div className="flex items-center gap-4">
           <PipMascot expression="cheering" size={80} />
           <p className="text-base font-semibold">
-            Parents sign up with a 6-digit email code, give consent, and set a
-            4-digit PIN for each child!
+            Create your free account with your name, email, and password to save
+            your stars, streaks, and unlocked worlds online!
           </p>
         </div>
         <div className="mt-6 flex justify-end gap-3">
@@ -247,10 +223,10 @@ export default function HomePage() {
             Close
           </Button>
           <Link
-            href={signedInMode === "none" ? "/signup" : "/map"}
+            href={!authenticated ? "/signup" : "/map"}
             className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[var(--radius-md)] bg-primary text-primary-fg font-display font-extrabold border-2 border-outline storybook-btn"
           >
-            {signedInMode === "none" ? "Parent Sign-Up" : "Open Adventure Map"}
+            {!authenticated ? "Create Account" : "Open Adventure Map"}
           </Link>
         </div>
       </Dialog>

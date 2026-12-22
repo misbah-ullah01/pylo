@@ -64,8 +64,11 @@ export default function WorldMapPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!active) return;
-        if (data?.authenticatedChild && data.state) {
-          setLearning(data.state);
+        if (data?.authenticated && data.state) {
+          setLearning({
+            ...data.state,
+            isAuthenticated: true,
+          });
         } else {
           setLearning(loadLocalLearningState());
         }
@@ -107,8 +110,8 @@ export default function WorldMapPage() {
             <div>
               <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-gold-text">
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                {learning.isAuthenticatedChild
-                  ? `Welcome, ${learning.nickname}!`
+                {learning.isAuthenticated
+                  ? `Welcome, ${learning.name}!`
                   : "Start Your Python Adventure!"}
               </p>
               <h1 className="text-2xl sm:text-3xl font-display font-extrabold leading-tight">

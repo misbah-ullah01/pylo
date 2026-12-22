@@ -5,10 +5,10 @@ const PROGRESS_KEY = "pylo:visitor-progress:v2";
 export type ProgressMap = Record<string, 1 | 2 | 3>;
 
 export interface ChildLearningState {
-  nickname: string;
+  name: string;
   avatar: string;
   grade: number | null;
-  isAuthenticatedChild: boolean;
+  isAuthenticated: boolean;
   completed: ProgressMap;
   starsEarned: number;
   streakDays: number;
@@ -18,10 +18,10 @@ export interface ChildLearningState {
 
 export function createEmptyLearningState(): ChildLearningState {
   return {
-    nickname: "Explorer",
+    name: "Explorer",
     avatar: "snow-leopard",
     grade: null,
-    isAuthenticatedChild: false,
+    isAuthenticated: false,
     completed: {},
     starsEarned: 0,
     streakDays: 0,
@@ -53,7 +53,7 @@ export function loadLocalLearningState(): ChildLearningState {
       ...parsed,
       completed,
       starsEarned,
-      isAuthenticatedChild: false,
+      isAuthenticated: false,
     };
   } catch {
     return createEmptyLearningState();

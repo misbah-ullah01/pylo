@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -9,24 +9,12 @@ import {
   Code2,
   Compass,
   Home,
-  Lock,
   LogOut,
-  ShieldCheck,
-  Users,
+  ShieldAlert,
 } from "lucide-react";
+import { useSession } from "@/components/auth/SessionProvider";
 import { ChildAvatar } from "./ChildAvatar";
 import { ThemeToggle } from "./ThemeToggle";
-
-interface HeaderSession {
-  authenticated: boolean;
-  parentGateUnlocked: boolean;
-  activeChild: {
-    id: string;
-    nickname: string;
-    avatar: string;
-    grade: number;
-  } | null;
-}
 
 const desktopNav = [
   { href: "/", label: "Home", icon: Home },
@@ -34,44 +22,20 @@ const desktopNav = [
   { href: "/dashboard", label: "Dashboard", icon: Award },
   { href: "/lesson/w01-l01", label: "Lessons", icon: BookOpen },
   { href: "/studio", label: "Playground", icon: Code2 },
-  { href: "/profiles", label: "Profiles", icon: Users },
 ];
 
 const mobileNav = [
+  { href: "/", shortLabel: "Home", icon: Home },
   { href: "/map", shortLabel: "Map", icon: Compass },
   { href: "/dashboard", shortLabel: "Stats", icon: Award },
   { href: "/lesson/w01-l01", shortLabel: "Learn", icon: BookOpen },
   { href: "/studio", shortLabel: "Studio", icon: Code2 },
-  { href: "/profiles", shortLabel: "Family", icon: Users },
 ];
 
 export function AppHeader() {
   const pathname = usePathname();
   const router = useRouter();
-  const [session, setSession] = useState<HeaderSession>({
-    authenticated: false,
-    parentGateUnlocked: false,
-    activeChild: null,
-  });
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/auth/session")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (active && data) {
-          setSession({
-            authenticated: Boolean(data.authenticated),
-            parentGateUnlocked: Boolean(data.parentGateUnlocked),
-            activeChild: data.activeChild ?? null,
-          });
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [pathname]);
+  const { loading, authenticated, user, signOut } = useSession();
 
   const isActive = (href: string) =>
     href === "/"
@@ -79,12 +43,7 @@ export function AppHeader() {
       : pathname.startsWith(href.split("/").slice(0, 2).join("/"));
 
   const handleSignOut = async () => {
-    await fetch("/api/auth/session", { method: "DELETE" });
-    setSession({
-      authenticated: false,
-      parentGateUnlocked: false,
-      activeChild: null,
-    });
+    await signOut();
     router.push("/");
   };
 
@@ -92,7 +51,7 @@ export function AppHeader() {
     <header className="sticky top-0 z-40 bg-canvas/95 backdrop-blur-md border-b-[2.5px] border-outline">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2">
         <Link
-          href={session.activeChild ? "/map" : "/"}
+          href={authenticated ? "/dashboard" : "/"}
           className="group inline-flex items-center gap-2.5 min-h-[44px] px-2 rounded-[var(--radius-sm)] font-display font-extrabold text-2xl tracking-tight text-ink shrink-0"
         >
           <span
@@ -128,43 +87,45 @@ export function AppHeader() {
           })}
         </nav>
 
-        {/* Dynamic Auth-Aware Right Controls */}
+        {/* Auth-Aware Right Controls (persisted via SessionProvider — zero flicker!) */}
         <div className="flex items-center gap-2 shrink-0">
-          {!session.authenticated ? (
+          {loading ? (
+            <div
+              aria-hidden="true"
+              className="hidden sm:block w-24 h-11 rounded-full bg-surface-alt border-2 border-outline-subtle animate-pulse"
+            />
+          ) : !authenticated || !user ? (
             <Link
               href="/signup"
               className="hidden sm:inline-flex items-center justify-center min-h-[44px] px-4 rounded-full bg-warm text-warm-fg border-[2.5px] border-outline storybook-btn font-display font-extrabold text-sm"
             >
               Sign In
             </Link>
-          ) : session.activeChild && !session.parentGateUnlocked ? (
-            <>
-              <Link
-                href="/profiles"
-                className="inline-flex items-center gap-2 min-h-[44px] pl-1.5 pr-3.5 rounded-full bg-surface border-[2.5px] border-outline storybook-btn font-display font-extrabold text-sm"
-              >
-                <ChildAvatar avatarId={session.activeChild.avatar} size={30} />
-                <span className="max-w-[96px] truncate">
-                  {session.activeChild.nickname}
-                </span>
-              </Link>
-              <Link
-                href="/parent"
-                className="hidden sm:inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-full bg-surface-alt text-ink border-2 border-outline storybook-btn font-display font-extrabold text-xs"
-              >
-                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                Parent Lock
-              </Link>
-            </>
           ) : (
             <>
+              {/* Hidden Admin Dashboard pill — ONLY unlocked for admin account */}
+              {user.role === "admin" && (
+                <Link
+                  href="/admin"
+                  className={`inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-full border-[2.5px] border-outline storybook-btn font-display font-extrabold text-sm ${
+                    pathname === "/admin"
+                      ? "bg-danger text-danger-fg"
+                      : "bg-warm text-warm-fg"
+                  }`}
+                >
+                  <ShieldAlert className="w-4 h-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">Admin</span>
+                </Link>
+              )}
+
               <Link
-                href="/parent"
-                className="hidden sm:inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-primary text-primary-fg border-[2.5px] border-outline storybook-btn font-display font-extrabold text-sm"
+                href="/dashboard"
+                className="inline-flex items-center gap-2 min-h-[44px] pl-1.5 pr-3.5 rounded-full bg-surface border-[2.5px] border-outline storybook-btn font-display font-extrabold text-sm"
               >
-                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                Parent Area
+                <ChildAvatar avatarId={user.avatar} size={30} />
+                <span className="max-w-[110px] truncate">{user.name}</span>
               </Link>
+
               <button
                 type="button"
                 onClick={handleSignOut}

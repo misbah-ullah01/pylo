@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getFamilyStore } from "@/lib/server/familyStore";
+import { isSameOriginRequest } from "@/lib/server/security";
 import { getServerSession } from "@/lib/server/session";
+import {
+  getUserLearningState,
+  recordUserProgress,
+} from "@/lib/server/userRepository";
 
 const progressSchema = z.object({
   lessonId: z.string().min(1).max(64),
@@ -10,26 +14,32 @@ const progressSchema = z.object({
 
 export async function GET() {
   const session = await getServerSession();
-  const isAdmin = session?.role === "admin";
-  if (!session || !session.activeChildId) {
-    return NextResponse.json({ authenticatedChild: false, isAdmin });
+  if (!session) {
+    return NextResponse.json({ authenticated: false, isAdmin: false });
   }
-  const store = getFamilyStore();
-  const state = store.getChildLearningState(
-    session.parentId,
-    session.activeChildId,
-  );
+  const state = await getUserLearningState(session.userId);
   if (!state) {
-    return NextResponse.json({ authenticatedChild: false, isAdmin });
+    return NextResponse.json({ authenticated: false, isAdmin: false });
   }
-  return NextResponse.json({ authenticatedChild: true, isAdmin, state });
+  return NextResponse.json({
+    authenticated: true,
+    isAdmin: state.role === "admin",
+    state,
+  });
 }
 
 export async function POST(req: NextRequest) {
-  const session = await getServerSession();
-  if (!session || !session.activeChildId) {
+  if (!isSameOriginRequest(req)) {
     return NextResponse.json(
-      { error: "Sign in to a child profile to save progress online." },
+      { error: "Cross-origin request blocked." },
+      { status: 403 },
+    );
+  }
+
+  const session = await getServerSession();
+  if (!session) {
+    return NextResponse.json(
+      { error: "Sign in to save your progress online." },
       { status: 401 },
     );
   }
@@ -43,10 +53,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const store = getFamilyStore();
-  const res = store.recordProgress(
-    session.parentId,
-    session.activeChildId,
+  const res = await recordUserProgress(
+    session.userId,
     parsed.data.lessonId,
     parsed.data.stars,
   );

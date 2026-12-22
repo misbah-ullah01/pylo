@@ -1,16 +1,11 @@
-import { NextResponse } from "next/server";
-import { getFamilyStore } from "@/lib/server/familyStore";
-import { getServerSession } from "@/lib/server/session";
+import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/server/adminGuard";
+import { adminGetAuditLogs } from "@/lib/server/userRepository";
 
-export async function GET() {
-  const session = await getServerSession();
-  if (!session || session.role !== "admin" || !session.mfaVerified) {
-    return NextResponse.json(
-      { error: "Admin MFA verification required." },
-      { status: 403 },
-    );
-  }
-  const store = getFamilyStore();
-  const logs = store.getAuditLogsForAdmin(session.parentId);
-  return NextResponse.json({ logs: logs ?? [] });
+export async function GET(req: NextRequest) {
+  const guard = await requireAdmin(req);
+  if (!guard.ok) return guard.response;
+
+  const logs = await adminGetAuditLogs();
+  return NextResponse.json({ logs });
 }

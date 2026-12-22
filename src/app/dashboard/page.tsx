@@ -37,8 +37,11 @@ export default function StudentDashboardPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!active) return;
-        if (data?.authenticatedChild && data.state) {
-          setLearning(data.state);
+        if (data?.authenticated && data.state) {
+          setLearning({
+            ...data.state,
+            isAuthenticated: true,
+          });
         } else {
           setLearning(loadLocalLearningState());
         }
@@ -77,8 +80,8 @@ export default function StudentDashboardPage() {
                 {learning.grade ? ` • Grade ${learning.grade}` : ""}
               </p>
               <h1 className="text-2xl sm:text-3xl font-display font-extrabold">
-                {learning.isAuthenticatedChild
-                  ? `${learning.nickname}'s Coding Journey`
+                {learning.isAuthenticated
+                  ? `${learning.name}'s Coding Journey`
                   : "Your Coding Journey"}
               </h1>
               <p className="text-sm font-semibold mt-0.5">

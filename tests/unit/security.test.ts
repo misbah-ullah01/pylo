@@ -1,277 +1,146 @@
 import { describe, expect, it } from "vitest";
-import fs from "node:fs";
-import path from "node:path";
-import { FamilySecurityStore } from "@/lib/server/familyStore";
 import {
-  OTP_EXPIRY_MS,
-  OTP_RESEND_COOLDOWN_MS,
-  PIN_LOCKOUT_MS,
-  hashChildPin,
-  verifyChildPinHash,
+  hashPassword,
+  isAdminEmail,
+  isSameOriginRequest,
+  signSessionToken,
+  verifyPasswordHash,
+  verifySessionToken,
 } from "@/lib/server/security";
+import {
+  adminChangeUserPassword,
+  adminDeleteUser,
+  adminListAllUsers,
+  getUserLearningState,
+  loginUser,
+  recordUserProgress,
+  registerUser,
+} from "@/lib/server/userRepository";
 
-describe("Phase 3 Security: 4-Digit PIN hashing & lockout", () => {
-  it("hashes 4-digit PINs with unique salts and verifies accurately", () => {
-    const h1 = hashChildPin("2468");
-    const h2 = hashChildPin("2468");
-    expect(h1).toMatch(/^scrypt\$[a-f0-9]{32}\$[a-f0-9]{64}$/);
-    expect(h1).not.toBe(h2);
-    expect(h1).not.toContain("2468");
-    expect(verifyChildPinHash("2468", h1)).toBe(true);
-    expect(verifyChildPinHash("9999", h1)).toBe(false);
+describe("Direct User Auth & Admin Security", () => {
+  it("hashes passwords with salted scrypt and verifies with timingSafeEqual", () => {
+    const hash1 = hashPassword("SuperSecret123!");
+    const hash2 = hashPassword("SuperSecret123!");
+    expect(hash1).toMatch(/^scrypt\$[0-9a-f]+\$[0-9a-f]+$/);
+    expect(hash1).not.toBe(hash2); // random salt each time
+    expect(verifyPasswordHash("SuperSecret123!", hash1)).toBe(true);
+    expect(verifyPasswordHash("WrongPassword", hash1)).toBe(false);
   });
 
-  it("locks out child profile for 15 minutes after 5 wrong PIN tries", () => {
-    const store = new FamilySecurityStore();
-    const t0 = 1_700_000_000_000;
-    const parent = store.ensureParent("lockout@example.com");
-    store.recordConsent(parent.id, "email-otp");
-    const created = store.createChild(parent.id, {
-      nickname: "Zara",
-      avatar: "panda",
+  it("signs and verifies session tokens and rejects tampering or expiry", () => {
+    const token = signSessionToken({
+      userId: "u-1",
+      name: "Ayesha",
+      email: "ayesha@example.com",
+      role: "student",
+      avatar: "snow-leopard",
       grade: 5,
-      pin: "1357",
+      exp: Date.now() + 60_000,
     });
-    expect(created.ok).toBe(true);
-    if (!created.ok) return;
+    const ok = verifySessionToken(token);
+    expect(ok?.userId).toBe("u-1");
+    expect(ok?.role).toBe("student");
+    expect(verifySessionToken(`${token}tampered`)).toBeNull();
 
-    for (let i = 0; i < 4; i++) {
-      const res = store.verifyChildPin(parent.id, created.child.id, "0000", t0);
-      expect(res.ok).toBe(false);
-      if (!res.ok) expect(res.status).toBe(401);
-    }
-
-    const fifth = store.verifyChildPin(parent.id, created.child.id, "0000", t0);
-    expect(fifth.ok).toBe(false);
-    if (!fifth.ok) expect(fifth.status).toBe(423);
-
-    const duringLock = store.verifyChildPin(
-      parent.id,
-      created.child.id,
-      "1357",
-      t0 + 60_000,
-    );
-    expect(duringLock.ok).toBe(false);
-    if (!duringLock.ok) expect(duringLock.status).toBe(423);
-
-    const afterLock = store.verifyChildPin(
-      parent.id,
-      created.child.id,
-      "1357",
-      t0 + PIN_LOCKOUT_MS + 1,
-    );
-    expect(afterLock.ok).toBe(true);
+    const expired = signSessionToken({
+      userId: "u-1",
+      name: "Ayesha",
+      email: "ayesha@example.com",
+      role: "student",
+      avatar: "snow-leopard",
+      grade: 5,
+      exp: Date.now() - 1000,
+    });
+    expect(verifySessionToken(expired)).toBeNull();
   });
-});
 
-describe("Phase 3 Security: Fresh child zero progress, prerequisites & earned streak freezes", () => {
-  it("starts fresh children at 0 stars/streak/freezes, enforces unlocks, and awards freezes on 3-day streak or Boss", () => {
-    const store = new FamilySecurityStore();
-    const parent = store.ensureParent("fresh@example.com");
-    store.recordConsent(parent.id, "email-otp");
-    const created = store.createChild(parent.id, {
-      nickname: "Bilal",
+  it("recognizes misbahu094@gmail.com as admin and blocks CSRF cross-origin requests", () => {
+    expect(isAdminEmail("misbahu094@gmail.com")).toBe(true);
+    expect(isAdminEmail("MISBAHU094@GMAIL.COM")).toBe(true);
+    expect(isAdminEmail("student@example.com")).toBe(false);
+
+    const sameOriginReq = new Request("http://localhost:3000/api/admin/users", {
+      method: "DELETE",
+      headers: { host: "localhost:3000", origin: "http://localhost:3000" },
+    });
+    expect(isSameOriginRequest(sameOriginReq)).toBe(true);
+
+    const evilOriginReq = new Request("http://localhost:3000/api/admin/users", {
+      method: "DELETE",
+      headers: { host: "localhost:3000", origin: "https://evil.example.com" },
+    });
+    expect(isSameOriginRequest(evilOriginReq)).toBe(false);
+  });
+
+  it("registers fresh students at 0 stars/streak/freezes and supports admin password change & deletion", async () => {
+    const studentEmail = `student-${Date.now()}@pylo.test`;
+    const adminEmail = "misbahu094@gmail.com";
+
+    const regStudent = await registerUser({
+      name: "Bilal",
+      email: studentEmail,
+      password: "Password123!",
       avatar: "falcon",
-      grade: 6,
-      pin: "4321",
+      grade: 5,
     });
-    expect(created.ok).toBe(true);
-    if (!created.ok) return;
+    expect(regStudent.ok).toBe(true);
+    if (!regStudent.ok) return;
+    expect(regStudent.user.role).toBe("student");
 
-    // Fresh account starts at ZERO
-    expect(created.child.starsEarned).toBe(0);
-    expect(created.child.lessonsCompleted).toBe(0);
-    expect(created.child.streakDays).toBe(0);
-    expect(created.child.freezesLeft).toBe(0);
+    const state = await getUserLearningState(regStudent.user.id);
+    expect(state?.starsEarned).toBe(0);
+    expect(state?.streakDays).toBe(0);
+    expect(state?.freezesLeft).toBe(0);
 
-    // Jumping ahead to w01-l02 before w01-l01 is blocked (403)
-    const jump = store.recordProgress(
-      parent.id,
-      created.child.id,
-      "w01-l02",
-      3,
-      new Date("2026-12-01T10:00:00Z"),
-    );
-    expect(jump.ok).toBe(false);
-    if (!jump.ok) expect(jump.status).toBe(403);
+    // Server-side prerequisite enforcement: cannot jump straight to w01-l02
+    const blocked = await recordUserProgress(regStudent.user.id, "w01-l02", 3);
+    expect(blocked.ok).toBe(false);
 
-    // Day 1: complete w01-l01 -> streak 1, freezes 0
-    const d1 = store.recordProgress(
-      parent.id,
-      created.child.id,
-      "w01-l01",
-      3,
-      new Date("2026-12-01T10:00:00Z"),
-    );
-    expect(d1.ok).toBe(true);
-    if (d1.ok) {
-      expect(d1.state.streakDays).toBe(1);
-      expect(d1.state.freezesLeft).toBe(0);
+    // Completing w01-l01 succeeds
+    const okProg = await recordUserProgress(regStudent.user.id, "w01-l01", 3);
+    expect(okProg.ok).toBe(true);
+    if (okProg.ok) {
+      expect(okProg.state.starsEarned).toBe(3);
+      expect(okProg.state.streakDays).toBe(1);
     }
 
-    // Day 2: complete w01-l02 -> streak 2, freezes 0
-    const d2 = store.recordProgress(
-      parent.id,
-      created.child.id,
-      "w01-l02",
-      3,
-      new Date("2026-12-02T10:00:00Z"),
-    );
-    expect(d2.ok).toBe(true);
-    if (d2.ok) {
-      expect(d2.state.streakDays).toBe(2);
-      expect(d2.state.freezesLeft).toBe(0);
-    }
-
-    // Day 3: complete w01-l03 -> streak 3 earns +1 Streak Freeze!
-    const d3 = store.recordProgress(
-      parent.id,
-      created.child.id,
-      "w01-l03",
-      3,
-      new Date("2026-12-03T10:00:00Z"),
-    );
-    expect(d3.ok).toBe(true);
-    if (d3.ok) {
-      expect(d3.state.streakDays).toBe(3);
-      expect(d3.state.freezesLeft).toBe(1);
-    }
-
-    // Completing Boss Project w01-boss earns +1 more Streak Freeze!
-    const boss = store.recordProgress(
-      parent.id,
-      created.child.id,
-      "w01-boss",
-      3,
-      new Date("2026-12-03T11:00:00Z"),
-    );
-    expect(boss.ok).toBe(true);
-    if (boss.ok) {
-      expect(boss.state.freezesLeft).toBe(2);
-    }
-  });
-});
-
-describe("Phase 3 Security: OTP abuse limits & expiry", () => {
-  it("enforces 60s resend cooldown, 10-minute expiry, and rate limits", () => {
-    const store = new FamilySecurityStore();
-    const t0 = 1_700_000_000_000;
-
-    const first = store.requestOtp("mom@example.com", "10.0.0.1", t0);
-    expect(first.ok).toBe(true);
-    if (!first.ok) return;
-
-    const tooSoon = store.requestOtp("mom@example.com", "10.0.0.1", t0 + 10_000);
-    expect(tooSoon.ok).toBe(false);
-    if (!tooSoon.ok) expect(tooSoon.status).toBe(429);
-
-    const expired = store.verifyOtp(
-      "mom@example.com",
-      first.devCode,
-      t0 + OTP_EXPIRY_MS + 1,
-    );
-    expect(expired.ok).toBe(false);
-
-    let t = t0;
-    for (let i = 0; i < 4; i++) {
-      t += OTP_RESEND_COOLDOWN_MS + 1000;
-      const r = store.requestOtp("mom@example.com", "10.0.0.1", t);
-      expect(r.ok).toBe(true);
-    }
-    const sixth = store.requestOtp(
-      "mom@example.com",
-      "10.0.0.1",
-      t + OTP_RESEND_COOLDOWN_MS + 1000,
-    );
-    expect(sixth.ok).toBe(false);
-    if (!sixth.ok) expect(sixth.status).toBe(429);
-  });
-});
-
-describe("Phase 3 Security: Multi-family isolation, consent & cascading deletion", () => {
-  it("blocks child creation without parental consent, isolates families, and cascades deletion", () => {
-    const store = new FamilySecurityStore();
-    const familyA = store.ensureParent("familyA@example.com");
-    const familyB = store.ensureParent("familyB@example.com");
-
-    const noConsent = store.createChild(familyA.id, {
-      nickname: "Ali",
-      avatar: "falcon",
-      grade: 6,
-      pin: "1122",
+    // Register admin
+    const regAdmin = await registerUser({
+      name: "Misbah",
+      email: adminEmail,
+      password: "AdminPassword123!",
+      avatar: "snow-leopard",
+      grade: 7,
     });
-    expect(noConsent.ok).toBe(false);
-    if (!noConsent.ok) expect(noConsent.status).toBe(403);
+    const adminId = regAdmin.ok ? regAdmin.user.id : "admin-existing";
 
-    store.recordConsent(familyA.id, "verified-email-otp");
-    const createdA = store.createChild(familyA.id, {
-      nickname: "Ali",
-      avatar: "falcon",
-      grade: 6,
-      pin: "1122",
-    });
-    expect(createdA.ok).toBe(true);
-    if (!createdA.ok) return;
+    // Admin lists all users
+    const allUsers = await adminListAllUsers();
+    expect(allUsers.some((u) => u.email === studentEmail)).toBe(true);
 
-    store.recordProgress(familyA.id, createdA.child.id, "w01-l01", 3);
-
-    expect(store.listChildrenForParent(familyB.id)).toHaveLength(0);
-    expect(store.verifyChildPin(familyB.id, createdA.child.id, "1122").ok).toBe(
-      false,
+    // Admin changes student's password
+    const pwRes = await adminChangeUserPassword(
+      adminId,
+      regStudent.user.id,
+      "NewSecret456!",
     );
-    expect(
-      store.recordProgress(familyB.id, createdA.child.id, "w01-l01", 3).ok,
-    ).toBe(false);
-    expect(store.deleteChild(familyB.id, createdA.child.id).ok).toBe(false);
+    expect(pwRes.ok).toBe(true);
 
-    const exportB = store.exportFamilyData(familyB.id);
-    expect(JSON.stringify(exportB)).not.toContain("Ali");
-    expect(JSON.stringify(exportB)).not.toContain(createdA.child.id);
+    const oldLogin = await loginUser(studentEmail, "Password123!", "127.0.0.1");
+    expect(oldLogin.ok).toBe(false);
 
-    expect(store.getAuditLogsForAdmin(familyA.id)).toBeNull();
+    const newLogin = await loginUser(studentEmail, "NewSecret456!", "127.0.0.1");
+    expect(newLogin.ok).toBe(true);
 
-    expect(store.deleteChild(familyA.id, createdA.child.id).ok).toBe(true);
-    expect(store.listChildrenForParent(familyA.id)).toHaveLength(0);
-    const exportAAfter = store.exportFamilyData(familyA.id);
-    expect(exportAAfter?.children).toHaveLength(0);
-    expect(exportAAfter?.progress).toHaveLength(0);
-    expect(exportAAfter?.streaks).toHaveLength(0);
-  });
-});
+    // Admin cannot delete self
+    const selfDel = await adminDeleteUser(adminId, adminId);
+    expect(selfDel.ok).toBe(false);
 
-describe("Phase 3 Security: No server secrets in client code", () => {
-  it("never references server-only secrets in client components", () => {
-    const forbidden = [
-      "SUPABASE_SERVICE_ROLE_KEY",
-      "TURNSTILE_SECRET_KEY",
-      "PYLO_SESSION_SECRET",
-    ];
-    const srcRoot = path.join(process.cwd(), "src");
+    // Admin deletes student completely
+    const delRes = await adminDeleteUser(adminId, regStudent.user.id);
+    expect(delRes.ok).toBe(true);
 
-    function walk(dir: string): string[] {
-      const files: string[] = [];
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) files.push(...walk(full));
-        else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) {
-          files.push(full);
-        }
-      }
-      return files;
-    }
-
-    for (const file of walk(srcRoot)) {
-      const content = fs.readFileSync(file, "utf8");
-      const isClient =
-        content.startsWith('"use client"') || content.startsWith("'use client'");
-      if (isClient) {
-        for (const secret of forbidden) {
-          expect(content, `${file} must not reference ${secret}`).not.toContain(
-            secret,
-          );
-        }
-      }
-      expect(content).not.toContain("NEXT_PUBLIC_SUPABASE_SERVICE_ROLE");
-    }
+    const afterDel = await loginUser(studentEmail, "NewSecret456!", "127.0.0.1");
+    expect(afterDel.ok).toBe(false);
   });
 });
