@@ -61,3 +61,18 @@ Record every architectural, product, and library decision here. Before using a l
   - `@playwright/test@1.66.1`, `@axe-core/playwright@4.14.1` — `https://playwright.dev/docs/accessibility-testing` (WCAG 2.2 AA tags: `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22a`, `wcag22aa`)
 - **Theme toggle approach:** Custom lightweight client provider setting `data-theme="light" | "dark"` on `<html>` with an inline pre-hydration script to prevent flash of wrong theme, paired with Tailwind v4 `@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));`.
 - **Verification:** Installed via `npm install` and verified in Phase 1 build & Playwright runs.
+
+## ADR-006: Phase 2 Blocks, CodeMirror 6, and Pyodide Web Worker Architecture
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Pinned versions & official docs consulted:**
+  - Pyodide runtime `v0.27.5` (loaded in Web Worker from `https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.mjs`, verified `Cross-Origin-Resource-Policy: cross-origin` + `Access-Control-Allow-Origin: *`) — `https://pyodide.org/en/stable/`
+  - `blockly@13.5.1` (`blockly` + `blockly/python`) — `https://developers.google.com/blockly`
+  - `codemirror@6.0.2`, `@codemirror/lang-python@6.2.1`, `@codemirror/view@6.44.4`, `@codemirror/state@6.7.6` — `https://codemirror.net/docs/`
+  - `vitest@5.1.2` — unit tests for error parsing and 30-day draft retention
+- **Cross-Origin Isolation & Security Lockdown:**
+  - `next.config.ts` sets `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` so `SharedArrayBuffer` works for `pyodide.setInterruptBuffer()` and blocking `input()` via `Atomics.wait()`.
+  - After Pyodide boots in `public/workers/pyodide-worker.js`, `fetch`, `XMLHttpRequest`, `WebSocket`, and `EventSource` are locked down (non-writable/non-configurable throwing stubs) so child code cannot call app APIs or use site credentials.
+  - Production hardening note (Phase 3/8): when deploying with Supabase Auth cookies and CAPTCHA, verify CAPTCHA compatibility with COEP (or scope COOP/COEP to `/lesson/*` and `/studio` routes) and consider hosting the runner on a dedicated cookieless origin.
+- **Verification:** Verified via Vitest (`npm run test:unit`) and Playwright (`npm run test:e2e`).

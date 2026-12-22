@@ -1,54 +1,96 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   Lightbulb,
   Lock,
   Play,
+  RotateCcw,
   Sparkles,
   Square,
+  XCircle,
 } from "lucide-react";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { PipMascot, type PipExpression } from "@/components/ui/PipMascot";
 import { ProgressStars } from "@/components/ui/ProgressStars";
-import { Tabs } from "@/components/ui/Tabs";
+import { CodeEditor } from "@/components/playground/CodeEditor";
+import { InteractiveConsole } from "@/components/playground/InteractiveConsole";
+import {
+  clearDraft,
+  loadDraft,
+  pruneExpiredDrafts,
+  saveDraft,
+} from "@/lib/playground/draftStorage";
+import type { ExerciseTestCase } from "@/lib/playground/types";
+import { usePyodideRunner } from "@/lib/playground/usePyodideRunner";
 
-const hints = [
-  "What kind of thing does input() give you: text or a number?",
-  'int() turns the text "20" into the number 20.',
-  "For pens: price = int(input()). Do the same for the count, then use *.",
-];
+// Worked example exercise from docs/BRIEF.md Section G (w05-m02-e03)
+const SAMPLE_EXERCISE = {
+  id: "w05-m02-e03",
+  title: "Mango Market Math",
+  goal: "Read the price of one mango, then how many mangoes. Print the total. Leave input() empty so extra prompt text is not printed.",
+  starter: "price = input()\ncount = input()\n",
+  tests: [
+    { stdin: "20\n3\n", stdout: "60\n", hidden: false },
+    { stdin: "7\n5\n", stdout: "35\n", hidden: true },
+    { stdin: "50\n0\n", stdout: "0\n", hidden: true },
+  ] satisfies ExerciseTestCase[],
+  hints: [
+    "What kind of thing does input() give you: text or a number?",
+    'int() turns the text "20" into the number 20.',
+    "For pens: price = int(input()). Do the same for the count, then use *.",
+  ],
+};
 
-const codeLines = [
-  "price = int(input())",
-  "count = int(input())",
-  "print(price * count)",
-];
+const DRAFT_SCOPE = `lesson:${SAMPLE_EXERCISE.id}`;
 
 export default function SampleLessonPage() {
+  const [code, setCode] = useState(SAMPLE_EXERCISE.starter);
   const [hintIndex, setHintIndex] = useState(0);
-  const [runState, setRunState] = useState<"idle" | "passed" | "error">("idle");
   const [mobileTab, setMobileTab] = useState("code");
 
-  const pipExpression: PipExpression =
-    runState === "passed"
-      ? "cheering"
-      : runState === "error"
-        ? "encouraging"
-        : hintIndex > 0
-          ? "thinking"
-          : "happy";
+  const { state: runner, runCode, checkCode, stop, submitInput, clearOutput } =
+    usePyodideRunner();
+
+  useEffect(() => {
+    pruneExpiredDrafts();
+    const saved = loadDraft(DRAFT_SCOPE);
+    if (saved !== null) {
+      setCode(saved);
+    }
+  }, []);
+
+  const handleCodeChange = (next: string) => {
+    setCode(next);
+    saveDraft(DRAFT_SCOPE, next);
+  };
+
+  const isBusy =
+    runner.status === "running" || runner.status === "waiting-input";
+
+  const pipExpression: PipExpression = runner.allPassed
+    ? "cheering"
+    : runner.error
+      ? "encouraging"
+      : hintIndex > 0
+        ? "thinking"
+        : "happy";
+
+  const starsEarned: 0 | 1 | 2 | 3 = runner.allPassed
+    ? hintIndex === 0
+      ? 3
+      : 2
+    : 0;
 
   const taskPanel = (
     <div className="space-y-4">
       <Card
-        tone={runState === "passed" ? "gold" : "info"}
+        tone={runner.allPassed ? "gold" : "info"}
         className="flex items-start gap-4"
       >
         <PipMascot expression={pipExpression} size={78} animate />
@@ -58,13 +100,13 @@ export default function SampleLessonPage() {
             Pip says
           </p>
           <p className="text-sm sm:text-base font-bold text-ink leading-snug">
-            {runState === "passed"
-              ? "Woohoo! All 3 mango shop tests passed! You earned 2 stars!"
-              : runState === "error"
-                ? "These kinds of values don't work together. Is one of them text? Try wrapping input() with int()."
+            {runner.allPassed
+              ? `Woohoo! All ${SAMPLE_EXERCISE.tests.length} mango shop tests passed! You earned ${starsEarned} stars!`
+              : runner.error
+                ? runner.error.friendlyMessage
                 : hintIndex > 0
-                  ? hints[hintIndex - 1]
-                  : "Amina is helping at the Multan mango stall. Read the price of one mango, then how many mangoes, and print the total!"}
+                  ? SAMPLE_EXERCISE.hints[hintIndex - 1]
+                  : SAMPLE_EXERCISE.goal}
           </p>
           <p className="text-xs font-semibold text-ink-muted">
             Tip: Leave <code>input()</code> empty so extra words are not printed.
@@ -75,46 +117,84 @@ export default function SampleLessonPage() {
       <Card className="space-y-3.5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-display font-extrabold">Exercise Checks</h2>
-          <ProgressStars earned={runState === "passed" ? 2 : 0} size="sm" />
+          <ProgressStars earned={starsEarned} size="sm" />
         </div>
-        <ul className="space-y-2 text-sm">
-          <li
-            className={`flex items-center justify-between gap-2 p-3 rounded-[var(--radius-sm)] border-2 transition-colors ${
-              runState === "passed"
-                ? "bg-success-bg border-success"
-                : "bg-surface-alt border-outline-subtle"
-            }`}
-          >
-            <span className="font-mono text-xs font-bold">
-              Input: 20, 3 → Output: 60
-            </span>
-            <CheckCircle2
-              className={`w-5 h-5 shrink-0 ${
-                runState === "passed" ? "text-success" : "text-ink-muted"
-              }`}
-              aria-hidden="true"
-            />
-          </li>
-          <li className="flex items-center justify-between gap-2 p-3 rounded-[var(--radius-sm)] bg-surface-alt border-2 border-outline-subtle">
-            <span className="font-bold text-xs">Hidden test 1</span>
-            <Lock className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
-          </li>
-          <li className="flex items-center justify-between gap-2 p-3 rounded-[var(--radius-sm)] bg-surface-alt border-2 border-outline-subtle">
-            <span className="font-bold text-xs">Hidden test 2</span>
-            <Lock className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
-          </li>
+
+        <ul className="space-y-2 text-sm" data-testid="exercise-test-list">
+          {SAMPLE_EXERCISE.tests.map((tc, idx) => {
+            const res = runner.testResults?.[idx];
+            const passed = res?.passed === true;
+            const failed = res?.passed === false;
+
+            return (
+              <li
+                key={idx}
+                data-testid={`test-case-${idx}`}
+                className={`flex items-center justify-between gap-2 p-3 rounded-[var(--radius-sm)] border-2 transition-colors ${
+                  passed
+                    ? "bg-success-bg border-success"
+                    : failed
+                      ? "bg-danger-bg border-danger"
+                      : "bg-surface-alt border-outline-subtle"
+                }`}
+              >
+                <div className="min-w-0">
+                  {tc.hidden ? (
+                    <span className="font-bold text-xs">
+                      Hidden test {idx}
+                    </span>
+                  ) : (
+                    <span className="font-mono text-xs font-bold">
+                      Input: 20, 3 → Expected: 60
+                    </span>
+                  )}
+                  {!tc.hidden && failed && res?.actual !== undefined && (
+                    <p className="text-xs font-mono text-ink mt-1">
+                      Got: {JSON.stringify(res.actual.trim())}
+                    </p>
+                  )}
+                </div>
+
+                {passed ? (
+                  <CheckCircle2
+                    className="w-5 h-5 text-success shrink-0"
+                    aria-label="Passed"
+                  />
+                ) : failed ? (
+                  <XCircle
+                    className="w-5 h-5 text-danger shrink-0"
+                    aria-label="Failed"
+                  />
+                ) : tc.hidden ? (
+                  <Lock
+                    className="w-4 h-4 text-ink-muted shrink-0"
+                    aria-label="Hidden test"
+                  />
+                ) : (
+                  <CheckCircle2
+                    className="w-5 h-5 text-ink-muted shrink-0"
+                    aria-label="Not run yet"
+                  />
+                )}
+              </li>
+            );
+          })}
         </ul>
 
         <Button
           variant="secondary"
           className="w-full"
-          onClick={() => setHintIndex((prev) => Math.min(prev + 1, hints.length))}
-          disabled={hintIndex >= hints.length}
+          onClick={() =>
+            setHintIndex((prev) =>
+              Math.min(prev + 1, SAMPLE_EXERCISE.hints.length),
+            )
+          }
+          disabled={hintIndex >= SAMPLE_EXERCISE.hints.length}
         >
           <Lightbulb className="w-4 h-4 text-gold" aria-hidden="true" />
           {hintIndex === 0
             ? "Need a Hint? (0/3)"
-            : hintIndex < hints.length
+            : hintIndex < SAMPLE_EXERCISE.hints.length
               ? `Show Next Hint (${hintIndex}/3)`
               : "All 3 Hints Shown"}
         </Button>
@@ -141,65 +221,50 @@ export default function SampleLessonPage() {
           </span>
         </div>
 
-        <div className="p-4 bg-code-bg text-[var(--text-on-code)] font-mono text-sm leading-relaxed overflow-x-auto">
-          {codeLines.map((line, i) => (
-            <div key={i} className="flex gap-4">
-              <span
-                aria-hidden="true"
-                className="select-none text-slate-400 w-5 text-right shrink-0"
-              >
-                {i + 1}
-              </span>
-              <code>{line}</code>
-            </div>
-          ))}
-        </div>
+        <CodeEditor
+          value={code}
+          onChange={handleCodeChange}
+          errorLine={runner.error?.lineNumber ?? null}
+          ariaLabel="Lesson Python editor"
+          minHeight="220px"
+        />
 
-        <div className="p-3.5 bg-surface border-t-2 border-outline flex flex-wrap gap-3">
-          <Button variant="success" onClick={() => setRunState("passed")}>
-            <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-            Run &amp; Check
+        <div className="p-3.5 bg-surface border-t-2 border-outline flex flex-wrap gap-2.5">
+          <Button
+            variant="success"
+            onClick={() => checkCode(code, SAMPLE_EXERCISE.tests)}
+            disabled={runner.status === "loading" || isBusy}
+          >
+            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+            Check Solution
           </Button>
-          <Button variant="danger" onClick={() => setRunState("idle")}>
+          <Button
+            variant="primary"
+            onClick={() => runCode(code)}
+            disabled={runner.status === "loading" || isBusy}
+          >
+            <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+            Run Interactively
+          </Button>
+          <Button variant="danger" onClick={stop} disabled={!isBusy}>
             <Square className="w-4 h-4 fill-current" aria-hidden="true" />
             Stop
           </Button>
-          <Button variant="secondary" onClick={() => setRunState("error")}>
-            <AlertTriangle className="w-4 h-4" aria-hidden="true" />
-            Preview Friendly Error
+          <Button
+            variant="ghost"
+            onClick={() => {
+              clearDraft(DRAFT_SCOPE);
+              setCode(SAMPLE_EXERCISE.starter);
+              clearOutput();
+            }}
+          >
+            <RotateCcw className="w-4 h-4" aria-hidden="true" />
+            Reset
           </Button>
         </div>
       </Card>
 
-      <Card tone={runState === "error" ? "alt" : "default"} className="space-y-2.5">
-        <h2 className="text-base font-display font-extrabold">Output</h2>
-        {runState === "error" ? (
-          <div className="space-y-2.5 animate-pop-in">
-            <div className="p-3.5 rounded-[var(--radius-sm)] bg-danger-bg border-2 border-danger text-ink text-sm font-extrabold">
-              Pip says: These kinds of values don&apos;t work together. Is one of
-              them text?
-            </div>
-            <pre className="p-3 rounded-[var(--radius-sm)] bg-code-bg text-[var(--text-on-code)] font-mono text-xs overflow-x-auto">
-              <code>
-                TypeError: can&apos;t multiply sequence by non-int of type &apos;str&apos;
-              </code>
-            </pre>
-          </div>
-        ) : runState === "passed" ? (
-          <div className="space-y-2 animate-pop-in">
-            <pre className="p-3.5 rounded-[var(--radius-sm)] bg-code-bg text-[var(--text-on-code)] font-mono text-sm">
-              <code>60</code>
-            </pre>
-            <p className="text-sm font-extrabold text-success">
-              All visible &amp; hidden tests passed!
-            </p>
-          </div>
-        ) : (
-          <p className="text-sm font-semibold text-ink-muted">
-            Press <strong>Run &amp; Check</strong> to test your Python code.
-          </p>
-        )}
-      </Card>
+      <InteractiveConsole runner={runner} onSubmitInput={submitInput} />
     </div>
   );
 
@@ -222,7 +287,7 @@ export default function SampleLessonPage() {
                 World 5 • Step 7 of 8 (Make)
               </p>
               <h1 className="text-xl sm:text-2xl font-display font-extrabold">
-                Mango Market Math
+                {SAMPLE_EXERCISE.title}
               </h1>
             </div>
           </div>
@@ -246,23 +311,52 @@ export default function SampleLessonPage() {
           </div>
         </div>
 
-        {/* Mobile / Tablet Tabs */}
-        <div className="lg:hidden">
-          <Tabs
-            ariaLabel="Lesson panels"
-            activeId={mobileTab}
-            onChange={setMobileTab}
-            items={[
-              { id: "task", label: "Task & Hints", content: taskPanel },
-              { id: "code", label: "Code & Output", content: editorPanel },
-            ]}
-          />
+        {/* Mobile / Tablet Panel Switcher (single DOM tree, no duplicate editors) */}
+        <div
+          role="tablist"
+          aria-label="Lesson panels"
+          className="lg:hidden flex gap-2 p-1.5 rounded-[var(--radius-lg)] bg-surface-alt border-[2.5px] border-outline shadow-[var(--shadow-chunky-sm)]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === "task"}
+            onClick={() => setMobileTab("task")}
+            className={`flex-1 min-h-[44px] px-4 py-2 rounded-[var(--radius-md)] font-display font-extrabold text-base cursor-pointer ${
+              mobileTab === "task"
+                ? "bg-primary text-primary-fg border-2 border-outline shadow-[var(--shadow-chunky-sm)]"
+                : "text-ink hover:bg-surface border-2 border-transparent"
+            }`}
+          >
+            Task &amp; Hints
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileTab === "code"}
+            onClick={() => setMobileTab("code")}
+            className={`flex-1 min-h-[44px] px-4 py-2 rounded-[var(--radius-md)] font-display font-extrabold text-base cursor-pointer ${
+              mobileTab === "code"
+                ? "bg-primary text-primary-fg border-2 border-outline shadow-[var(--shadow-chunky-sm)]"
+                : "text-ink hover:bg-surface border-2 border-transparent"
+            }`}
+          >
+            Code &amp; Output
+          </button>
         </div>
 
-        {/* Desktop Split Pane */}
-        <div className="hidden lg:grid lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-5">{taskPanel}</div>
-          <div className="lg:col-span-7">{editorPanel}</div>
+        {/* Single responsive grid: tabbed on mobile/tablet, split pane on desktop */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div
+            className={`lg:col-span-5 ${mobileTab === "task" ? "block" : "hidden lg:block"}`}
+          >
+            {taskPanel}
+          </div>
+          <div
+            className={`lg:col-span-7 ${mobileTab === "code" ? "block" : "hidden lg:block"}`}
+          >
+            {editorPanel}
+          </div>
         </div>
       </main>
     </div>

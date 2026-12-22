@@ -1,12 +1,12 @@
 # Progress Log
 
-## Current Phase: Phase 1 — Design system
+## Current Phase: Phase 2 — Blocks and playground prototype
 
 | Phase | Name | Status | Notes |
 | --- | --- | --- | --- |
 | 0 | Plan | **Done** | Owner answered all questions and approved plan. |
-| 1 | Design system | In Review (awaiting owner approval) | Next.js 16 + Tailwind v4 + Pip mascot (5 expressions) + core components + 4 sample screens verified with Playwright & axe (11/11 passed). |
-| 2 | Blocks and playground prototype | Not started | — |
+| 1 | Design system | **Done** | Owner approved polished storybook light/dark design system (`94e5c80`). |
+| 2 | Blocks and playground prototype | In Review (awaiting owner approval) | Pyodide v0.27.5 Web Worker, COOP/COEP, `input()`, turtle, friendly errors + CodeMirror 6, Blockly 13 + live Python, test runner, 30-day local drafts verified (5/5 Vitest + 14/14 Playwright passed). |
 | 3 | Accounts and security | Not started | — |
 | 4 | Vertical slice | Not started | — |
 | 5 | Improve from testing | Not started | — |
@@ -34,4 +34,16 @@
 - [x] Build core components: buttons, cards, dialogs, tabs, progress stars
 - [x] Build 4 screens with sample data: World Map, Lesson, Playground (Studio), Parent Dashboard
 - [x] Verify light + dark themes at 360×800, 768×1024, 1366×768, 1920×1080 (no overlap, no horizontal scroll, ≥44px touch targets, axe WCAG 2.2 AA pass)
-- [ ] Owner approves Phase 1 design system
+- [x] Owner approves Phase 1 design system
+
+## Phase 2 Checklist
+
+- [x] Verify official docs & pin versions for Pyodide, Blockly, CodeMirror 6, Vitest
+- [x] Configure COOP/COEP headers & verify fonts/assets work with `SharedArrayBuffer`
+- [x] Build Pyodide Web Worker (Run, Stop, 5s timeout excluding input wait, 10,000-char stdout cap, fresh namespace, network lockdown)
+- [x] Support blocking `input()` (via `SharedArrayBuffer` + `Atomics.wait`) and turtle-style canvas drawing
+- [x] Map all 8 Python errors to friendly Pip messages above real errors + line highlighting in CodeMirror 6
+- [x] Build Blockly workspace with live Python view
+- [x] Build exercise test runner (visible + hidden tests) and 30-day local draft persistence
+- [x] Verify infinite loop, endless printing, deep recursion, large list, empty code, `input()`, turtle, blocks, and zero server-side code execution via Vitest + Playwright
+- [ ] Owner approves Phase 2 (and confirms real-device Android / slow-connection check)
