@@ -19,9 +19,12 @@ const nunito = Nunito({
 });
 
 export const metadata: Metadata = {
-  title: "Pylo — Python Adventure for Grades 4–7",
+  title: {
+    default: "Pylo | Free Interactive Python Course for Kids",
+    template: "%s | Pylo",
+  },
   description:
-    "A safe, ad-free Python adventure website for children in grades 4–7. Start with blocks, build real Python skills, and explore thinking machines.",
+    "Learn Python step by step for free with interactive robot puzzles, visual blocks, and a safe browser Python playground for grades 4-7.",
 };
 
 const themeInitScript = `

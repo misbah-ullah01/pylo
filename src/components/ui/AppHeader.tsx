@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { ChildAvatar } from "./ChildAvatar";
+import { PyloLogo } from "./PyloLogo";
 import { ThemeToggle } from "./ThemeToggle";
 
 const desktopNav = [
@@ -54,12 +55,10 @@ export function AppHeader() {
           href={authenticated ? "/dashboard" : "/"}
           className="group inline-flex items-center gap-2.5 min-h-[44px] px-2 rounded-[var(--radius-sm)] font-display font-extrabold text-2xl tracking-tight text-ink shrink-0"
         >
-          <span
-            aria-hidden="true"
-            className="inline-flex items-center justify-center w-10 h-10 rounded-2xl bg-primary text-primary-fg border-[2.5px] border-outline shadow-[var(--shadow-chunky-sm)] text-xl transition-transform duration-[var(--duration-fast)] ease-[var(--ease-bouncy)] group-hover:-rotate-6 group-hover:scale-105"
-          >
-            P
-          </span>
+          <PyloLogo
+            size={40}
+            className="drop-shadow-[2px_2px_0px_var(--color-outline)] transition-transform duration-[var(--duration-fast)] ease-[var(--ease-bouncy)] group-hover:-rotate-6 group-hover:scale-105"
+          />
           <span>Pylo</span>
         </Link>
 
