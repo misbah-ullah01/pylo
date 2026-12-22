@@ -1,0 +1,59 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+.npm
+.pnpm-store/
+
+# Next.js & build artifacts
+.next/
+out/
+build/
+dist/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment variables & secrets (never commit real secrets)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Testing & coverage
+coverage/
+.vitest/
+playwright-report/
+test-results/
+playwright/.cache/
+
+# Supabase local state
+supabase/.temp/
+supabase/.branches/
+
+# Logs & caches
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.cache/
+.turbo/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+# Temporary & scratch files
+tmp/
+temp/
+*.tmp
+*.bak
