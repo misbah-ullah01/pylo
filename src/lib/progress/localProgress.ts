@@ -8,6 +8,7 @@ export interface ChildLearningState {
   name: string;
   avatar: string;
   grade: number | null;
+  placementWorld: number;
   isAuthenticated: boolean;
   completed: ProgressMap;
   starsEarned: number;
@@ -21,6 +22,7 @@ export function createEmptyLearningState(): ChildLearningState {
     name: "Explorer",
     avatar: "snow-leopard",
     grade: null,
+    placementWorld: 1,
     isAuthenticated: false,
     completed: {},
     starsEarned: 0,
@@ -109,6 +111,22 @@ export function saveLocalLessonCompletion(
     lastActiveDate: today,
   };
 
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(PROGRESS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return next;
+}
+
+export function saveLocalPlacementWorld(worldNumber: number): ChildLearningState {
+  const curr = loadLocalLearningState();
+  const next: ChildLearningState = {
+    ...curr,
+    placementWorld: Math.max(curr.placementWorld || 1, Math.min(4, worldNumber)),
+  };
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem(PROGRESS_KEY, JSON.stringify(next));

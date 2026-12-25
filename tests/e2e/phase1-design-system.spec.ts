@@ -121,18 +121,14 @@ test("interactive components: Dialog, Tabs, ThemeToggle work via UI", async ({
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/", { waitUntil: "networkidle" });
 
-  // Welcome Dialog opens automatically for logged-out visitors, closes with Escape, and re-opens via Preview Dialog
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toBeHidden();
-  await page.getByRole("button", { name: "Preview Dialog" }).click();
+  // Welcome Dialog opens automatically for logged-out visitors and closes with Escape (Preview Dialog button removed per B6)
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
 
   // Switch Tabs
-  await page.getByRole("tab", { name: "Buttons & Stars" }).click();
-  await expect(page.getByRole("button", { name: "Primary Action" })).toBeVisible();
+  await page.getByRole("tab", { name: "PRIMM & Stars" }).click();
+  await expect(page.getByText(/Predict first/i)).toBeVisible();
 
   // Toggle theme
   const html = page.locator("html");

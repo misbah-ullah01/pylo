@@ -1,10 +1,16 @@
 import crypto from "node:crypto";
-import { LESSONS_BY_ID, isLessonUnlocked } from "@/data/curriculum";
+import {
+  LESSONS_BY_ID,
+  getWorldNumberForLesson,
+  isLessonUnlocked,
+} from "@/data/curriculum";
 import {
   AUTH_MAX_FAILED_LOGINS,
   AUTH_RATE_WINDOW_MS,
+  type UserRole,
   hashPassword,
   isAdminEmail,
+  normalizeUsername,
   verifyPasswordHash,
 } from "./security";
 import {
@@ -16,10 +22,13 @@ import {
 export interface UserProfile {
   id: string;
   name: string;
+  username: string;
   email: string;
   avatar: string;
   grade: number;
-  role: "student" | "admin";
+  role: UserRole;
+  parentId: string | null;
+  placementWorld: number;
   timezone: string;
   createdAt: string;
 }
@@ -27,10 +36,12 @@ export interface UserProfile {
 export interface UserLearningState {
   id: string;
   name: string;
+  username: string;
   email: string;
   avatar: string;
   grade: number;
-  role: "student" | "admin";
+  role: UserRole;
+  placementWorld: number;
   completed: Record<string, 1 | 2 | 3>;
   starsEarned: number;
   lessonsCompleted: number;
@@ -39,13 +50,34 @@ export interface UserLearningState {
   lastActiveDate: string | null;
 }
 
-export interface AdminUserSummary {
+export interface ParentChildReport {
   id: string;
   name: string;
+  username: string;
   email: string;
   avatar: string;
   grade: number;
-  role: "student" | "admin";
+  placementWorld: number;
+  starsEarned: number;
+  lessonsCompleted: number;
+  streakDays: number;
+  freezesLeft: number;
+  lastActiveDate: string | null;
+  recentSkills: string[];
+  questionToAsk: string;
+  createdAt: string;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  name: string;
+  username: string;
+  email: string;
+  avatar: string;
+  grade: number;
+  role: UserRole;
+  parentId: string | null;
+  placementWorld: number;
   starsEarned: number;
   lessonsCompleted: number;
   streakDays: number;
@@ -94,13 +126,37 @@ function daysBetweenIso(prevIso: string, currIso: string): number {
   return Math.round((b - a) / (24 * 60 * 60 * 1000));
 }
 
-// ============================================================================
-// In-Memory Fallback Store (used when SUPABASE_SERVICE_ROLE_KEY is not set)
-// ============================================================================
+function buildConversationPrompt(completedIds: string[]): {
+  recentSkills: string[];
+  questionToAsk: string;
+} {
+  if (completedIds.length === 0) {
+    return {
+      recentSkills: ["Ready to start World 1: Robot Village"],
+      questionToAsk:
+        "Ask them: 'What instructions would you give a robot to walk across your room?'",
+    };
+  }
+  const latestId = completedIds[completedIds.length - 1];
+  const latest = LESSONS_BY_ID[latestId];
+  const skills = completedIds
+    .slice(-4)
+    .map((id) => LESSONS_BY_ID[id]?.title)
+    .filter((v): v is string => Boolean(v));
+  const questionToAsk = latest
+    ? `Ask them: 'In "${latest.title}", how did you predict what the code would do before running it?'`
+    : "Ask them: 'Show me one bug you caught and fixed today!'";
+  return { recentSkills: skills, questionToAsk };
+}
+
 class MemoryUserStore {
   users = new Map<string, InMemoryUser>();
   userIdByEmail = new Map<string, string>();
-  progress = new Map<string, { userId: string; exerciseId: string; stars: 1 | 2 | 3; completedAt: string }>();
+  userIdByUsername = new Map<string, string>();
+  progress = new Map<
+    string,
+    { userId: string; exerciseId: string; stars: 1 | 2 | 3; completedAt: string }
+  >();
   streaks = new Map<string, StreakRecord>();
   auditLogs: AuditLogEntry[] = [];
   failedLoginAttempts = new Map<string, number[]>();
@@ -145,14 +201,14 @@ class MemoryUserStore {
 }
 
 const globalForUserStore = globalThis as unknown as {
-  __pyloUserStore?: MemoryUserStore;
+  __pyloUserStoreV2?: MemoryUserStore;
 };
 
 function getMemoryStore(): MemoryUserStore {
-  if (!globalForUserStore.__pyloUserStore) {
-    globalForUserStore.__pyloUserStore = new MemoryUserStore();
+  if (!globalForUserStore.__pyloUserStoreV2) {
+    globalForUserStore.__pyloUserStoreV2 = new MemoryUserStore();
   }
-  return globalForUserStore.__pyloUserStore;
+  return globalForUserStore.__pyloUserStoreV2;
 }
 
 async function writeAuditLog(
@@ -177,16 +233,29 @@ async function writeAuditLog(
   });
 }
 
+function defaultUsernameFromEmail(email: string): string {
+  const base = email
+    .split("@")[0]
+    .replace(/[^a-zA-Z0-9_]/g, "")
+    .slice(0, 16)
+    .toLowerCase();
+  const suffix = crypto.randomBytes(2).toString("hex");
+  return `${base || "coder"}_${suffix}`;
+}
+
 // ============================================================================
-// Public Auth & Profile Operations
+// Registration & Login (Supports Student, Parent, Admin + Unique Usernames)
 // ============================================================================
 
 export async function registerUser(input: {
   name: string;
+  username?: string;
   email: string;
   password: string;
   avatar: string;
   grade: number;
+  accountType?: "student" | "parent";
+  parentId?: string | null;
   timezone?: string;
 }): Promise<
   | { ok: true; user: UserProfile }
@@ -194,18 +263,44 @@ export async function registerUser(input: {
 > {
   const email = input.email.trim().toLowerCase();
   const name = input.name.trim();
-  const role: "student" | "admin" = isAdminEmail(email) ? "admin" : "student";
+  const username = input.username
+    ? normalizeUsername(input.username)
+    : defaultUsernameFromEmail(email);
+
+  // Never allow public escalation to admin; only PYLO_ADMIN_EMAILS gets 'admin'
+  const role: UserRole = isAdminEmail(email)
+    ? "admin"
+    : input.parentId
+      ? "student"
+      : input.accountType === "parent"
+        ? "parent"
+        : "student";
+
   const timezone = input.timezone || "Asia/Karachi";
 
   if (isSupabaseServiceConfigured()) {
     const db = createSupabaseServiceClient();
 
-    // Create user in Supabase Auth (immediately confirmed so student can log in right away)
+    // Check username uniqueness (case-insensitive) BEFORE creating auth user
+    const { data: dupUser } = await db
+      .from("profiles")
+      .select("id")
+      .ilike("username", username)
+      .maybeSingle();
+
+    if (dupUser) {
+      return {
+        ok: false,
+        status: 409,
+        error: `Username "${username}" is already taken. Please choose another unique username.`,
+      };
+    }
+
     const { data: createdAuth, error: authErr } = await db.auth.admin.createUser({
       email,
       password: input.password,
       email_confirm: true,
-      user_metadata: { name, avatar: input.avatar, grade: input.grade },
+      user_metadata: { name, username, avatar: input.avatar, grade: input.grade },
     });
 
     if (authErr || !createdAuth.user) {
@@ -230,18 +325,30 @@ export async function registerUser(input: {
       .insert({
         id: userId,
         name,
+        username,
         email,
         avatar: input.avatar,
         grade: input.grade,
         role,
+        parent_id: input.parentId ?? null,
+        placement_world: 1,
         timezone,
       })
-      .select("id, name, email, avatar, grade, role, timezone, created_at")
+      .select(
+        "id, name, username, email, avatar, grade, role, parent_id, placement_world, timezone, created_at",
+      )
       .single();
 
     if (profErr || !profile) {
-      // Roll back auth user if profile creation fails
       await db.auth.admin.deleteUser(userId);
+      const msg = profErr?.message?.toLowerCase() ?? "";
+      if (msg.includes("username")) {
+        return {
+          ok: false,
+          status: 409,
+          error: `Username "${username}" is already taken. Please choose another.`,
+        };
+      }
       return {
         ok: false,
         status: 500,
@@ -257,24 +364,33 @@ export async function registerUser(input: {
       freezes: 0,
     });
 
-    await writeAuditLog(userId, role, "user_registered", "profile", userId);
+    await writeAuditLog(
+      input.parentId ?? userId,
+      input.parentId ? "parent" : role,
+      input.parentId ? "parent_registered_child" : "user_registered",
+      "profile",
+      userId,
+    );
 
     return {
       ok: true,
       user: {
         id: profile.id,
         name: profile.name,
+        username: profile.username,
         email: profile.email,
         avatar: profile.avatar,
         grade: profile.grade,
-        role: profile.role as "student" | "admin",
+        role: profile.role as UserRole,
+        parentId: profile.parent_id,
+        placementWorld: profile.placement_world ?? 1,
         timezone: profile.timezone,
         createdAt: profile.created_at,
       },
     };
   }
 
-  // Local dev / test fallback when SUPABASE_SERVICE_ROLE_KEY is not configured
+  // In-memory fallback (unit tests / local preview without service role key)
   const mem = getMemoryStore();
   if (mem.userIdByEmail.has(email)) {
     return {
@@ -283,188 +399,246 @@ export async function registerUser(input: {
       error: "An account with this email already exists. Please sign in instead.",
     };
   }
+  if (mem.userIdByUsername.has(username)) {
+    return {
+      ok: false,
+      status: 409,
+      error: `Username "${username}" is already taken. Please choose another unique username.`,
+    };
+  }
 
   const id = crypto.randomUUID();
   const record: InMemoryUser = {
     id,
     name,
+    username,
     email,
     avatar: input.avatar,
     grade: input.grade,
     role,
+    parentId: input.parentId ?? null,
+    placementWorld: 1,
     timezone,
     passwordHash: hashPassword(input.password),
     createdAt: new Date().toISOString(),
   };
   mem.users.set(id, record);
   mem.userIdByEmail.set(email, id);
-  mem.streaks.set(id, { current: 0, longest: 0, lastActiveDate: null, freezes: 0 });
-  mem.logAudit(id, role, "user_registered", "profile", id);
+  mem.userIdByUsername.set(username, id);
+  mem.streaks.set(id, {
+    current: 0,
+    longest: 0,
+    lastActiveDate: null,
+    freezes: 0,
+  });
+  mem.logAudit(
+    input.parentId ?? id,
+    input.parentId ? "parent" : role,
+    input.parentId ? "parent_registered_child" : "user_registered",
+    "profile",
+    id,
+  );
 
   return {
     ok: true,
     user: {
       id: record.id,
       name: record.name,
+      username: record.username,
       email: record.email,
       avatar: record.avatar,
       grade: record.grade,
       role: record.role,
+      parentId: record.parentId,
+      placementWorld: record.placementWorld,
       timezone: record.timezone,
       createdAt: record.createdAt,
     },
   };
 }
 
+/**
+ * Login with EITHER email OR unique username + password!
+ */
 export async function loginUser(
-  rawEmail: string,
+  rawIdentifier: string,
   password: string,
   ip: string,
 ): Promise<
   | { ok: true; user: UserProfile }
   | { ok: false; status: number; error: string }
 > {
-  const email = rawEmail.trim().toLowerCase();
+  const identifier = rawIdentifier.trim().toLowerCase();
   const mem = getMemoryStore();
-  const emailKey = `email:${email}`;
+  const idKey = `login:${identifier}`;
   const ipKey = `ip:${ip}`;
 
-  if (!mem.checkLoginRateLimit(emailKey) || !mem.checkLoginRateLimit(ipKey)) {
+  if (!mem.checkLoginRateLimit(idKey) || !mem.checkLoginRateLimit(ipKey)) {
     return {
       ok: false,
       status: 429,
-      error: "Too many failed sign-in attempts. Please wait 15 minutes and try again.",
+      error:
+        "Too many failed sign-in attempts. Please wait 15 minutes and try again.",
     };
   }
 
   if (isSupabaseServiceConfigured()) {
+    const db = createSupabaseServiceClient();
+    let emailToUse = identifier;
+
+    // If user typed a username (no '@'), resolve to their account email server-side
+    if (!identifier.includes("@")) {
+      const { data: foundByUsername } = await db
+        .from("profiles")
+        .select("email")
+        .ilike("username", identifier)
+        .maybeSingle();
+
+      if (!foundByUsername?.email) {
+        mem.recordFailedLogin(idKey);
+        mem.recordFailedLogin(ipKey);
+        return {
+          ok: false,
+          status: 401,
+          error: "Invalid username/email or password.",
+        };
+      }
+      emailToUse = foundByUsername.email;
+    }
+
     const supabase = await createSupabaseServerClient();
     const { data, error } = await supabase.auth.signInWithPassword({
-      email,
+      email: emailToUse,
       password,
     });
     if (error || !data.user) {
-      mem.recordFailedLogin(emailKey);
+      mem.recordFailedLogin(idKey);
       mem.recordFailedLogin(ipKey);
       return {
         ok: false,
         status: 401,
-        error: "Invalid email or password.",
+        error: "Invalid username/email or password.",
       };
     }
 
-    mem.clearFailedLogins(emailKey);
+    mem.clearFailedLogins(idKey);
     const userId = data.user.id;
-    const role: "student" | "admin" = isAdminEmail(email) ? "admin" : "student";
+    const isAdmin = isAdminEmail(emailToUse);
     const meta = (data.user.user_metadata ?? {}) as {
       name?: string;
+      username?: string;
       avatar?: string;
       grade?: number;
     };
 
-    if (isSupabaseServiceConfigured()) {
-      const db = createSupabaseServiceClient();
-      const { data: existing } = await db
-        .from("profiles")
-        .select("id, name, email, avatar, grade, role, timezone, created_at")
-        .eq("id", userId)
-        .maybeSingle();
+    const { data: existing } = await db
+      .from("profiles")
+      .select(
+        "id, name, username, email, avatar, grade, role, parent_id, placement_world, timezone, created_at",
+      )
+      .eq("id", userId)
+      .maybeSingle();
 
-      if (existing) {
-        if (role === "admin" && existing.role !== "admin") {
-          await db.from("profiles").update({ role: "admin" }).eq("id", userId);
-          existing.role = "admin";
-        }
-        await writeAuditLog(userId, existing.role, "user_logged_in", "profile", userId);
-        return {
-          ok: true,
-          user: {
-            id: existing.id,
-            name: existing.name,
-            email: existing.email,
-            avatar: existing.avatar,
-            grade: existing.grade,
-            role: existing.role as "student" | "admin",
-            timezone: existing.timezone,
-            createdAt: existing.created_at,
-          },
-        };
+    if (existing) {
+      if (isAdmin && existing.role !== "admin") {
+        await db.from("profiles").update({ role: "admin" }).eq("id", userId);
+        existing.role = "admin";
       }
-
-      // Auto-provision profile row if user existed in auth.users before migration
-      const { data: inserted } = await db
-        .from("profiles")
-        .insert({
-          id: userId,
-          name: meta.name || email.split("@")[0] || "Explorer",
-          email,
-          avatar: meta.avatar || "snow-leopard",
-          grade: typeof meta.grade === "number" ? meta.grade : 5,
-          role,
-          timezone: "Asia/Karachi",
-        })
-        .select("id, name, email, avatar, grade, role, timezone, created_at")
-        .single();
-
-      await db.from("streaks").upsert(
-        { user_id: userId, current: 0, longest: 0, last_active_date: null, freezes: 0 },
-        { onConflict: "user_id" },
-      );
-
-      if (inserted) {
-        return {
-          ok: true,
-          user: {
-            id: inserted.id,
-            name: inserted.name,
-            email: inserted.email,
-            avatar: inserted.avatar,
-            grade: inserted.grade,
-            role: inserted.role as "student" | "admin",
-            timezone: inserted.timezone,
-            createdAt: inserted.created_at,
-          },
-        };
-      }
+      await writeAuditLog(userId, existing.role, "user_logged_in", "profile", userId);
+      return {
+        ok: true,
+        user: {
+          id: existing.id,
+          name: existing.name,
+          username: existing.username,
+          email: existing.email,
+          avatar: existing.avatar,
+          grade: existing.grade,
+          role: existing.role as UserRole,
+          parentId: existing.parent_id,
+          placementWorld: existing.placement_world ?? 1,
+          timezone: existing.timezone,
+          createdAt: existing.created_at,
+        },
+      };
     }
 
-    const fallbackUser: UserProfile = {
-      id: userId,
-      name: meta.name || email.split("@")[0] || "Explorer",
-      email,
-      avatar: meta.avatar || "snow-leopard",
-      grade: typeof meta.grade === "number" ? meta.grade : 5,
-      role,
-      timezone: "Asia/Karachi",
-      createdAt: data.user.created_at,
-    };
-    return { ok: true, user: fallbackUser };
+    const generatedUsername =
+      meta.username || defaultUsernameFromEmail(emailToUse);
+    const role: UserRole = isAdmin ? "admin" : "student";
+    const { data: inserted } = await db
+      .from("profiles")
+      .insert({
+        id: userId,
+        name: meta.name || emailToUse.split("@")[0] || "Explorer",
+        username: generatedUsername,
+        email: emailToUse,
+        avatar: meta.avatar || "snow-leopard",
+        grade: typeof meta.grade === "number" ? meta.grade : 6,
+        role,
+        parent_id: null,
+        placement_world: 1,
+        timezone: "Asia/Karachi",
+      })
+      .select(
+        "id, name, username, email, avatar, grade, role, parent_id, placement_world, timezone, created_at",
+      )
+      .single();
+
+    await db.from("streaks").upsert(
+      { user_id: userId, current: 0, longest: 0, last_active_date: null, freezes: 0 },
+      { onConflict: "user_id" },
+    );
+
+    if (inserted) {
+      return {
+        ok: true,
+        user: {
+          id: inserted.id,
+          name: inserted.name,
+          username: inserted.username,
+          email: inserted.email,
+          avatar: inserted.avatar,
+          grade: inserted.grade,
+          role: inserted.role as UserRole,
+          parentId: inserted.parent_id,
+          placementWorld: inserted.placement_world ?? 1,
+          timezone: inserted.timezone,
+          createdAt: inserted.created_at,
+        },
+      };
+    }
   }
 
-  // Local memory mode
-  const existingId = mem.userIdByEmail.get(email);
+  // Local memory fallback
+  const existingId = identifier.includes("@")
+    ? mem.userIdByEmail.get(identifier)
+    : mem.userIdByUsername.get(identifier);
   const existing = existingId ? mem.users.get(existingId) : undefined;
   if (!existing || !verifyPasswordHash(password, existing.passwordHash)) {
-    mem.recordFailedLogin(emailKey);
+    mem.recordFailedLogin(idKey);
     mem.recordFailedLogin(ipKey);
     return {
       ok: false,
       status: 401,
-      error: "Invalid email or password.",
+      error: "Invalid username/email or password.",
     };
   }
 
-  mem.clearFailedLogins(emailKey);
+  mem.clearFailedLogins(idKey);
   mem.logAudit(existing.id, existing.role, "user_logged_in", "profile", existing.id);
   return {
     ok: true,
     user: {
       id: existing.id,
       name: existing.name,
+      username: existing.username,
       email: existing.email,
       avatar: existing.avatar,
       grade: existing.grade,
       role: existing.role,
+      parentId: existing.parentId,
+      placementWorld: existing.placementWorld,
       timezone: existing.timezone,
       createdAt: existing.createdAt,
     },
@@ -476,17 +650,22 @@ export async function getUserById(userId: string): Promise<UserProfile | null> {
     const db = createSupabaseServiceClient();
     const { data } = await db
       .from("profiles")
-      .select("id, name, email, avatar, grade, role, timezone, created_at")
+      .select(
+        "id, name, username, email, avatar, grade, role, parent_id, placement_world, timezone, created_at",
+      )
       .eq("id", userId)
       .maybeSingle();
     if (!data) return null;
     return {
       id: data.id,
       name: data.name,
+      username: data.username,
       email: data.email,
       avatar: data.avatar,
       grade: data.grade,
-      role: data.role as "student" | "admin",
+      role: data.role as UserRole,
+      parentId: data.parent_id,
+      placementWorld: data.placement_world ?? 1,
       timezone: data.timezone,
       createdAt: data.created_at,
     };
@@ -497,13 +676,35 @@ export async function getUserById(userId: string): Promise<UserProfile | null> {
   return {
     id: u.id,
     name: u.name,
+    username: u.username,
     email: u.email,
     avatar: u.avatar,
     grade: u.grade,
     role: u.role,
+    parentId: u.parentId,
+    placementWorld: u.placementWorld,
     timezone: u.timezone,
     createdAt: u.createdAt,
   };
+}
+
+export async function setPlacementWorld(
+  userId: string,
+  worldNumber: number,
+): Promise<boolean> {
+  const clamped = Math.max(1, Math.min(4, Math.floor(worldNumber)));
+  if (isSupabaseServiceConfigured()) {
+    const db = createSupabaseServiceClient();
+    const { error } = await db
+      .from("profiles")
+      .update({ placement_world: clamped })
+      .eq("id", userId);
+    return !error;
+  }
+  const u = getMemoryStore().users.get(userId);
+  if (!u) return false;
+  u.placementWorld = Math.max(u.placementWorld, clamped);
+  return true;
 }
 
 // ============================================================================
@@ -541,10 +742,12 @@ export async function getUserLearningState(
     return {
       id: user.id,
       name: user.name,
+      username: user.username,
       email: user.email,
       avatar: user.avatar,
       grade: user.grade,
       role: user.role,
+      placementWorld: user.placementWorld,
       completed,
       starsEarned,
       lessonsCompleted,
@@ -575,10 +778,12 @@ export async function getUserLearningState(
   return {
     id: user.id,
     name: user.name,
+    username: user.username,
     email: user.email,
     avatar: user.avatar,
     grade: user.grade,
     role: user.role,
+    placementWorld: user.placementWorld,
     completed,
     starsEarned,
     lessonsCompleted,
@@ -606,7 +811,16 @@ export async function recordUserProgress(
     return { ok: false, status: 404, error: "User account not found." };
   }
 
-  if (currState.role !== "admin" && !isLessonUnlocked(lessonId, currState.completed)) {
+  const canPreviewAll = currState.role === "admin" || currState.role === "parent";
+  const unlockedByPlacement =
+    getWorldNumberForLesson(lessonId) <= currState.placementWorld &&
+    lessonId.endsWith("-l01");
+
+  if (
+    !canPreviewAll &&
+    !unlockedByPlacement &&
+    !isLessonUnlocked(lessonId, currState.completed, currState.placementWorld)
+  ) {
     return {
       ok: false,
       status: 403,
@@ -635,7 +849,7 @@ export async function recordUserProgress(
     await db.from("attempts").insert({
       user_id: userId,
       exercise_id: lessonId,
-      content_version: "v1.0.0",
+      content_version: "v2.0.0",
       passed: true,
       hints_used: Math.max(0, 3 - stars),
     });
@@ -730,7 +944,184 @@ export async function recordUserProgress(
 }
 
 // ============================================================================
-// Admin Operations (STRICTLY gated by server-side admin verification!)
+// Parent Control Panel Operations (Strictly scoped to parent's own children!)
+// ============================================================================
+
+export async function parentListChildren(
+  parentId: string,
+): Promise<ParentChildReport[]> {
+  if (isSupabaseServiceConfigured()) {
+    const db = createSupabaseServiceClient();
+    const { data: children } = await db
+      .from("profiles")
+      .select("id, name, username, email, avatar, grade, placement_world, created_at")
+      .eq("parent_id", parentId)
+      .order("created_at", { ascending: true });
+
+    if (!children || children.length === 0) return [];
+    const childIds = children.map((c) => c.id);
+
+    const [{ data: progRows }, { data: streakRows }] = await Promise.all([
+      db
+        .from("progress")
+        .select("user_id, exercise_id, stars, completed_at")
+        .in("user_id", childIds)
+        .order("completed_at", { ascending: true }),
+      db
+        .from("streaks")
+        .select("user_id, current, freezes, last_active_date")
+        .in("user_id", childIds),
+    ]);
+
+    const progByChild = new Map<string, { stars: number; ids: string[] }>();
+    for (const r of progRows ?? []) {
+      if (r.stars > 0) {
+        const curr = progByChild.get(r.user_id) ?? { stars: 0, ids: [] };
+        curr.stars += r.stars;
+        curr.ids.push(r.exercise_id);
+        progByChild.set(r.user_id, curr);
+      }
+    }
+
+    const streakByChild = new Map<
+      string,
+      { current: number; freezes: number; lastActiveDate: string | null }
+    >();
+    for (const r of streakRows ?? []) {
+      streakByChild.set(r.user_id, {
+        current: r.current ?? 0,
+        freezes: r.freezes ?? 0,
+        lastActiveDate: r.last_active_date ?? null,
+      });
+    }
+
+    return children.map((c) => {
+      const prog = progByChild.get(c.id) ?? { stars: 0, ids: [] };
+      const st = streakByChild.get(c.id) ?? {
+        current: 0,
+        freezes: 0,
+        lastActiveDate: null,
+      };
+      const { recentSkills, questionToAsk } = buildConversationPrompt(prog.ids);
+      return {
+        id: c.id,
+        name: c.name,
+        username: c.username,
+        email: c.email,
+        avatar: c.avatar,
+        grade: c.grade,
+        placementWorld: c.placement_world ?? 1,
+        starsEarned: prog.stars,
+        lessonsCompleted: prog.ids.length,
+        streakDays: st.current,
+        freezesLeft: st.freezes,
+        lastActiveDate: st.lastActiveDate,
+        recentSkills,
+        questionToAsk,
+        createdAt: c.created_at,
+      };
+    });
+  }
+
+  const mem = getMemoryStore();
+  const out: ParentChildReport[] = [];
+  for (const u of mem.users.values()) {
+    if (u.parentId !== parentId) continue;
+    const ids: string[] = [];
+    let stars = 0;
+    for (const p of mem.progress.values()) {
+      if (p.userId === u.id) {
+        stars += p.stars;
+        ids.push(p.exerciseId);
+      }
+    }
+    const st = mem.streaks.get(u.id);
+    const { recentSkills, questionToAsk } = buildConversationPrompt(ids);
+    out.push({
+      id: u.id,
+      name: u.name,
+      username: u.username,
+      email: u.email,
+      avatar: u.avatar,
+      grade: u.grade,
+      placementWorld: u.placementWorld,
+      starsEarned: stars,
+      lessonsCompleted: ids.length,
+      streakDays: st?.current ?? 0,
+      freezesLeft: st?.freezes ?? 0,
+      lastActiveDate: st?.lastActiveDate ?? null,
+      recentSkills,
+      questionToAsk,
+      createdAt: u.createdAt,
+    });
+  }
+  return out;
+}
+
+export async function parentResetChildPassword(
+  parentId: string,
+  childId: string,
+  newPassword: string,
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  if (isSupabaseServiceConfigured()) {
+    const db = createSupabaseServiceClient();
+    const { data: child } = await db
+      .from("profiles")
+      .select("id, parent_id")
+      .eq("id", childId)
+      .maybeSingle();
+
+    if (!child || child.parent_id !== parentId) {
+      return {
+        ok: false,
+        status: 403,
+        error: "You can only reset passwords for your own registered children.",
+      };
+    }
+
+    const { error } = await db.auth.admin.updateUserById(childId, {
+      password: newPassword,
+    });
+    if (error) {
+      return {
+        ok: false,
+        status: 400,
+        error: error.message || "Could not reset child's password.",
+      };
+    }
+
+    await writeAuditLog(
+      parentId,
+      "parent",
+      "parent_reset_child_password",
+      "profile",
+      childId,
+    );
+    return { ok: true };
+  }
+
+  const mem = getMemoryStore();
+  const child = mem.users.get(childId);
+  if (!child || child.parentId !== parentId) {
+    return {
+      ok: false,
+      status: 403,
+      error: "You can only reset passwords for your own registered children.",
+    };
+  }
+  child.passwordHash = hashPassword(newPassword);
+  mem.logAudit(
+    parentId,
+    "parent",
+    "parent_reset_child_password",
+    "profile",
+    childId,
+  );
+  return { ok: true };
+}
+
+// ============================================================================
+// Admin Operations (Strictly gated by adminGuard.ts)
 // ============================================================================
 
 export async function adminListAllUsers(): Promise<AdminUserSummary[]> {
@@ -740,7 +1131,9 @@ export async function adminListAllUsers(): Promise<AdminUserSummary[]> {
       await Promise.all([
         db
           .from("profiles")
-          .select("id, name, email, avatar, grade, role, created_at")
+          .select(
+            "id, name, username, email, avatar, grade, role, parent_id, placement_world, created_at",
+          )
           .order("created_at", { ascending: false }),
         db.from("progress").select("user_id, stars"),
         db.from("streaks").select("user_id, current, freezes, last_active_date"),
@@ -778,10 +1171,13 @@ export async function adminListAllUsers(): Promise<AdminUserSummary[]> {
       return {
         id: p.id,
         name: p.name,
+        username: p.username,
         email: p.email,
         avatar: p.avatar,
         grade: p.grade,
-        role: p.role as "student" | "admin",
+        role: p.role as UserRole,
+        parentId: p.parent_id,
+        placementWorld: p.placement_world ?? 1,
         starsEarned: prog.stars,
         lessonsCompleted: prog.count,
         streakDays: st.current,
@@ -807,10 +1203,13 @@ export async function adminListAllUsers(): Promise<AdminUserSummary[]> {
     out.push({
       id: u.id,
       name: u.name,
+      username: u.username,
       email: u.email,
       avatar: u.avatar,
       grade: u.grade,
       role: u.role,
+      parentId: u.parentId,
+      placementWorld: u.placementWorld,
       starsEarned,
       lessonsCompleted,
       streakDays: st?.current ?? 0,
@@ -892,7 +1291,7 @@ export async function adminDeleteUser(
     const db = createSupabaseServiceClient();
     const { data: target } = await db
       .from("profiles")
-      .select("id, role")
+      .select("id")
       .eq("id", targetUserId)
       .maybeSingle();
 
@@ -900,7 +1299,6 @@ export async function adminDeleteUser(
       return { ok: false, status: 404, error: "User not found." };
     }
 
-    // Deleting from auth.users cascades to public.profiles, progress, streaks, attempts, rewards!
     const { error } = await db.auth.admin.deleteUser(targetUserId);
     if (error) {
       return {
@@ -910,7 +1308,6 @@ export async function adminDeleteUser(
       };
     }
 
-    // Belt-and-suspenders cleanup in case profile wasn't cascaded
     await db.from("profiles").delete().eq("id", targetUserId);
     await writeAuditLog(
       adminId,
@@ -929,6 +1326,7 @@ export async function adminDeleteUser(
   }
   mem.users.delete(targetUserId);
   mem.userIdByEmail.delete(target.email);
+  mem.userIdByUsername.delete(target.username);
   mem.streaks.delete(targetUserId);
   for (const [k, v] of mem.progress.entries()) {
     if (v.userId === targetUserId) mem.progress.delete(k);

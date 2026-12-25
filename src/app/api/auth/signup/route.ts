@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
+  USERNAME_REGEX,
   VALID_AVATAR_IDS,
   isSameOriginRequest,
 } from "@/lib/server/security";
@@ -11,8 +12,16 @@ const signupSchema = z.object({
   name: z
     .string()
     .trim()
-    .min(1, "Please enter your name.")
+    .min(1, "Please enter a name.")
     .max(40, "Name must be 40 characters or fewer."),
+  username: z
+    .string()
+    .trim()
+    .regex(
+      USERNAME_REGEX,
+      "Username must be 3-24 characters using letters, numbers, or underscores.",
+    )
+    .optional(),
   email: z.string().trim().email("Please enter a valid email address."),
   password: z
     .string()
@@ -23,7 +32,8 @@ const signupSchema = z.object({
     .refine((v) => VALID_AVATAR_IDS.has(v), "Please choose a valid avatar.")
     .optional()
     .default("snow-leopard"),
-  grade: z.number().int().min(4).max(7).optional().default(5),
+  grade: z.number().int().min(4).max(8).optional().default(6),
+  accountType: z.enum(["student", "parent"]).optional().default("student"),
   timezone: z.string().trim().min(1).max(64).optional(),
 });
 
@@ -58,10 +68,12 @@ export async function POST(req: NextRequest) {
       user: {
         id: result.user.id,
         name: result.user.name,
+        username: result.user.username,
         email: result.user.email,
         avatar: result.user.avatar,
         grade: result.user.grade,
         role: result.user.role,
+        placementWorld: result.user.placementWorld,
       },
     },
     { status: 201 },
@@ -70,10 +82,12 @@ export async function POST(req: NextRequest) {
   attachSessionCookie(res, {
     userId: result.user.id,
     name: result.user.name,
+    username: result.user.username,
     email: result.user.email,
     role: result.user.role,
     avatar: result.user.avatar,
     grade: result.user.grade,
+    placementWorld: result.user.placementWorld,
   });
 
   return res;

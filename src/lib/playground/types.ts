@@ -2,6 +2,32 @@ export interface ExerciseTestCase {
   stdin: string;
   stdout: string;
   hidden: boolean;
+  matchMode?: "exact" | "contains" | "nonempty";
+}
+
+export type AstRequirement =
+  | "for"
+  | "while"
+  | "loop"
+  | "if"
+  | "def"
+  | "return"
+  | "list"
+  | "assign"
+  | "input"
+  | "import_random"
+  | "import_turtle";
+
+export interface TurtleCheckRule {
+  minSegments: number;
+  expectedLength?: number;
+  tolerance?: number;
+}
+
+export interface MethodCheckRules {
+  mustUseAst?: AstRequirement[];
+  turtleCheck?: TurtleCheckRule;
+  customMissingFeedback?: Partial<Record<AstRequirement | "turtle", string>>;
 }
 
 export interface ExerciseTestResult {
@@ -59,6 +85,7 @@ export type WorkerInboundMessage =
       runId: string;
       code: string;
       tests: ExerciseTestCase[];
+      methodCheck?: MethodCheckRules;
     }
   | {
       type: "stop";
@@ -80,6 +107,7 @@ export type WorkerOutboundMessage =
       timedOut?: boolean;
       testResults?: ExerciseTestResult[];
       allPassed?: boolean;
+      methodFeedback?: string | null;
     }
   | {
       type: "error";

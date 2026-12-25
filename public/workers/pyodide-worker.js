@@ -44,6 +44,7 @@ function lockDownWorkerNetwork() {
 }
 
 const PY_BOOTSTRAP = `
+import ast
 import io
 import math
 import sys
@@ -311,6 +312,46 @@ def _pylo_run_interactive(code, read_input_fn, on_stdout_fn):
         sys.stderr = old_stderr
 
 
+def _pylo_analyze_ast(code):
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return {"parsed": False, "features": []}
+    feats = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.For):
+            feats.add("for")
+            feats.add("loop")
+        elif isinstance(node, ast.While):
+            feats.add("while")
+            feats.add("loop")
+        elif isinstance(node, ast.If):
+            feats.add("if")
+        elif isinstance(node, ast.FunctionDef):
+            feats.add("def")
+        elif isinstance(node, ast.Return):
+            feats.add("return")
+        elif isinstance(node, ast.List):
+            feats.add("list")
+        elif isinstance(node, (ast.Assign, ast.AugAssign)):
+            feats.add("assign")
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id == "input":
+                feats.add("input")
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "random":
+                    feats.add("import_random")
+                if alias.name == "turtle":
+                    feats.add("import_turtle")
+        elif isinstance(node, ast.ImportFrom):
+            if node.module == "random":
+                feats.add("import_random")
+            if node.module == "turtle":
+                feats.add("import_turtle")
+    return {"parsed": True, "features": list(feats)}
+
+
 def _pylo_run_test_case(code, stdin_text):
     global _turtle_commands
     _turtle_commands = []
@@ -342,12 +383,14 @@ def _pylo_run_test_case(code, stdin_text):
             "ok": True,
             "stdout": writer.getvalue(),
             "truncated": writer.truncated,
+            "turtle": list(_turtle_commands),
         }
     except _OutputLimitError:
         return {
             "ok": True,
             "stdout": writer.getvalue(),
             "truncated": True,
+            "turtle": list(_turtle_commands),
         }
     except BaseException as exc:
         err_type, line_no, raw = _extract_error(exc)
@@ -358,6 +401,7 @@ def _pylo_run_test_case(code, stdin_text):
             "rawError": raw,
             "stdout": writer.getvalue(),
             "truncated": writer.truncated,
+            "turtle": list(_turtle_commands),
         }
     finally:
         sys.stdout = old_stdout
@@ -501,10 +545,13 @@ self.onmessage = async (event) => {
     if (interruptView) Atomics.store(interruptView, 0, 0);
 
     const testFn = pyodide.globals.get("_pylo_run_test_case");
+    const astFn = pyodide.globals.get("_pylo_analyze_ast");
     const tests = Array.isArray(msg.tests) ? msg.tests : [];
+    const methodCheck = msg.methodCheck || null;
     const results = [];
     let firstError = null;
     let firstVisibleStdout = "";
+    let firstTurtleCommands = [];
 
     for (let i = 0; i < tests.length; i++) {
       const tc = tests[i];
@@ -514,6 +561,7 @@ self.onmessage = async (event) => {
 
       if (i === 0) {
         firstVisibleStdout = res.stdout || "";
+        firstTurtleCommands = Array.isArray(res.turtle) ? res.turtle : [];
       }
 
       if (!res.ok) {
@@ -542,7 +590,15 @@ self.onmessage = async (event) => {
       } else {
         const expectedNorm = normalizeOutput(tc.stdout);
         const actualNorm = normalizeOutput(res.stdout);
-        const passed = actualNorm === expectedNorm;
+        const mode = tc.matchMode || "exact";
+        let passed = false;
+        if (mode === "nonempty") {
+          passed = actualNorm.trim().length > 0;
+        } else if (mode === "contains") {
+          passed = actualNorm.includes(expectedNorm.trim());
+        } else {
+          passed = actualNorm === expectedNorm;
+        }
         results.push({
           index: i,
           hidden: Boolean(tc.hidden),
@@ -558,7 +614,76 @@ self.onmessage = async (event) => {
       }
     }
 
+    // AST + Turtle method verification (PRIMM Section 8 — blocks shortcut answers like B1!)
+    let methodFeedback = null;
+    let methodPassed = true;
+    if (methodCheck && !firstError) {
+      const astProxy = astFn(msg.code ?? "");
+      const astRes = astProxy.toJs({ dict_converter: Object.fromEntries });
+      astProxy.destroy();
+      const features = new Set(Array.isArray(astRes.features) ? astRes.features : []);
+      const defaultMsgs = {
+        for: "Your output works, but try using a for loop instead of repeating lines by hand!",
+        while: "Your output works, but this task asks for a while loop.",
+        loop: "Your output works, but use a loop (for or while) so your code is clean and short!",
+        if: "Use an if statement to make the decision in your code.",
+        def: "Define a function with def so you can reuse your logic!",
+        return: "Have your function send its answer back with return.",
+        list: "Store your items in a Python list using square brackets [ ].",
+        assign: "Store your value in a variable first using =.",
+        input: "Ask the user for input using input() instead of hardcoding the answer.",
+        import_random: "Import Python's random module to generate random numbers.",
+        import_turtle: "Import turtle so your program draws on the canvas!",
+        turtle: "Your message is right, but I don't see the drawing yet! Use turtle.forward() and turns inside your loop.",
+      };
+
+      if (Array.isArray(methodCheck.mustUseAst)) {
+        for (const req of methodCheck.mustUseAst) {
+          if (!features.has(req)) {
+            methodPassed = false;
+            methodFeedback =
+              (methodCheck.customMissingFeedback && methodCheck.customMissingFeedback[req]) ||
+              defaultMsgs[req] ||
+              `Your code is missing a required Python concept: ${req}.`;
+            break;
+          }
+        }
+      }
+
+      if (methodPassed && methodCheck.turtleCheck) {
+        const tcRule = methodCheck.turtleCheck;
+        const lines = firstTurtleCommands.filter((c) => c && c.op === "line");
+        if (lines.length < (tcRule.minSegments || 1)) {
+          methodPassed = false;
+          methodFeedback =
+            (methodCheck.customMissingFeedback && methodCheck.customMissingFeedback.turtle) ||
+            defaultMsgs.turtle;
+        } else if (typeof tcRule.expectedLength === "number") {
+          const tol = typeof tcRule.tolerance === "number" ? tcRule.tolerance : 2;
+          const okLens = lines.every((seg) => {
+            const len = Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1);
+            return Math.abs(len - tcRule.expectedLength) <= tol;
+          });
+          if (!okLens) {
+            methodPassed = false;
+            methodFeedback =
+              (methodCheck.customMissingFeedback && methodCheck.customMissingFeedback.turtle) ||
+              `Check your turtle.forward() step size — each side should be about ${tcRule.expectedLength} steps.`;
+          }
+        }
+      }
+    }
+
     testFn.destroy();
+    astFn.destroy();
+
+    if (firstTurtleCommands.length > 0) {
+      self.postMessage({
+        type: "turtle",
+        runId: activeRunId,
+        commands: firstTurtleCommands,
+      });
+    }
 
     if (firstError) {
       self.postMessage({
@@ -572,6 +697,8 @@ self.onmessage = async (event) => {
       });
     }
 
+    const testsPassed = results.length > 0 ? results.every((r) => r.passed) : !firstError;
+
     self.postMessage({
       type: "result",
       runId: activeRunId,
@@ -579,7 +706,8 @@ self.onmessage = async (event) => {
       stdout: firstVisibleStdout,
       truncated: false,
       testResults: results,
-      allPassed: results.length > 0 && results.every((r) => r.passed),
+      allPassed: testsPassed && methodPassed && !firstError,
+      methodFeedback,
     });
 
     activeRunId = null;

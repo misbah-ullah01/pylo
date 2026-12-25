@@ -1,8 +1,8 @@
 import crypto from "node:crypto";
 
-export const PRIVACY_NOTICE_VERSION = "2026-12-v1";
+export const PRIVACY_NOTICE_VERSION = "2026-12-v2";
 export const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-export const AUTH_MAX_FAILED_LOGINS = 10; // per email/IP window
+export const AUTH_MAX_FAILED_LOGINS = 10;
 
 export const VALID_AVATAR_IDS = new Set<string>([
   "snow-leopard",
@@ -12,6 +12,10 @@ export const VALID_AVATAR_IDS = new Set<string>([
   "robot",
   "astronaut",
 ]);
+
+export const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,24}$/;
+
+export type UserRole = "student" | "parent" | "admin";
 
 function getSessionSecret(): string {
   return (
@@ -33,9 +37,10 @@ export function isAdminEmail(email: string): boolean {
   return getAdminEmails().has(email.trim().toLowerCase());
 }
 
-/**
- * Hash a user password using salted scrypt (never stored in plaintext).
- */
+export function normalizeUsername(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
 export function hashPassword(password: string): string {
   if (password.length < 8 || password.length > 128) {
     throw new Error("Password must be between 8 and 128 characters.");
@@ -62,10 +67,12 @@ export function verifyPasswordHash(
 export interface SessionPayload {
   userId: string;
   name: string;
+  username: string;
   email: string;
-  role: "student" | "admin";
+  role: UserRole;
   avatar: string;
   grade: number;
+  placementWorld: number;
   exp: number;
 }
 
@@ -107,19 +114,19 @@ export function verifySessionToken(
     ) as SessionPayload;
     if (typeof parsed.exp !== "number" || parsed.exp <= now) return null;
     if (!parsed.userId || !parsed.email || !parsed.role) return null;
-    return parsed;
+    return {
+      ...parsed,
+      username: parsed.username || parsed.email.split("@")[0] || "learner",
+      placementWorld: parsed.placementWorld || 1,
+    };
   } catch {
     return null;
   }
 }
 
-/**
- * Defense-in-depth CSRF check for mutating requests (POST, PATCH, DELETE).
- * Verifies that if an Origin header is present, its host matches the request Host header.
- */
 export function isSameOriginRequest(req: Request): boolean {
   const origin = req.headers.get("origin");
-  if (!origin) return true; // Non-browser / same-origin fetch without Origin header
+  if (!origin) return true;
   const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
   if (!host) return false;
   try {

@@ -5,6 +5,7 @@ import { parsePythonError } from "./friendlyErrors";
 import type {
   ExerciseTestCase,
   ExerciseTestResult,
+  MethodCheckRules,
   ParsedPythonError,
   TurtleCommand,
   WorkerOutboundMessage,
@@ -31,6 +32,7 @@ export interface PyodideRunnerState {
   inputPrompt: string | null;
   testResults: ExerciseTestResult[] | null;
   allPassed: boolean;
+  methodFeedback: string | null;
   timedOut: boolean;
   stopped: boolean;
   crossOriginIsolated: boolean;
@@ -47,6 +49,7 @@ export function usePyodideRunner() {
     inputPrompt: null,
     testResults: null,
     allPassed: false,
+    methodFeedback: null,
     timedOut: false,
     stopped: false,
     crossOriginIsolated: false,
@@ -211,6 +214,8 @@ export function usePyodideRunner() {
           testResults:
             msg.mode === "check" ? (msg.testResults ?? []) : prev.testResults,
           allPassed: msg.mode === "check" ? Boolean(msg.allPassed) : false,
+          methodFeedback:
+            msg.mode === "check" ? (msg.methodFeedback ?? null) : null,
         }));
       }
     };
@@ -333,7 +338,7 @@ export function usePyodideRunner() {
   );
 
   const checkCode = useCallback(
-    (code: string, tests: ExerciseTestCase[]) => {
+    (code: string, tests: ExerciseTestCase[], methodCheck?: MethodCheckRules) => {
       if (!workerRef.current || state.status === "loading") return;
       if (activeRunIdRef.current) {
         stop("user");
@@ -349,15 +354,23 @@ export function usePyodideRunner() {
         stdout: "",
         truncated: false,
         error: null,
+        turtleCommands: [],
         inputPrompt: null,
         testResults: null,
         allPassed: false,
+        methodFeedback: null,
         timedOut: false,
         stopped: false,
       }));
 
       armTimeout(EXECUTION_TIMEOUT_MS);
-      workerRef.current.postMessage({ type: "check", runId, code, tests });
+      workerRef.current.postMessage({
+        type: "check",
+        runId,
+        code,
+        tests,
+        methodCheck,
+      });
     },
     [armTimeout, state.status, stop],
   );

@@ -11,16 +11,19 @@ import React, {
 export interface SessionUser {
   id: string;
   name: string;
+  username: string;
   email: string;
   avatar: string;
   grade: number;
-  role: "student" | "admin";
+  role: "student" | "parent" | "admin";
+  placementWorld: number;
 }
 
 interface SessionContextValue {
   loading: boolean;
   authenticated: boolean;
   user: SessionUser | null;
+  nextLessonId: string;
   refreshSession: () => Promise<void>;
   setSessionUser: (user: SessionUser | null) => void;
   signOut: () => Promise<void>;
@@ -30,6 +33,7 @@ const SessionContext = createContext<SessionContextValue>({
   loading: true,
   authenticated: false,
   user: null,
+  nextLessonId: "w01-l01",
   refreshSession: async () => {},
   setSessionUser: () => {},
   signOut: async () => {},
@@ -38,6 +42,7 @@ const SessionContext = createContext<SessionContextValue>({
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [nextLessonId, setNextLessonId] = useState("w01-l01");
 
   const refreshSession = useCallback(async () => {
     try {
@@ -49,11 +54,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const data = (await res.json()) as {
         authenticated?: boolean;
         user?: SessionUser | null;
+        nextLessonId?: string;
       };
       if (data.authenticated && data.user) {
         setUser(data.user);
       } else {
         setUser(null);
+      }
+      if (data.nextLessonId) {
+        setNextLessonId(data.nextLessonId);
       }
     } catch {
       // Keep existing state on transient network errors
@@ -74,6 +83,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     await fetch("/api/auth/session", { method: "DELETE" }).catch(() => {});
     setUser(null);
+    setNextLessonId("w01-l01");
     setLoading(false);
   }, []);
 
@@ -83,6 +93,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         loading,
         authenticated: Boolean(user),
         user,
+        nextLessonId,
         refreshSession,
         setSessionUser,
         signOut,

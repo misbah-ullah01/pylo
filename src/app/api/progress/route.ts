@@ -15,15 +15,24 @@ const progressSchema = z.object({
 export async function GET() {
   const session = await getServerSession();
   if (!session) {
-    return NextResponse.json({ authenticated: false, isAdmin: false });
+    return NextResponse.json({
+      authenticated: false,
+      isAdmin: false,
+      canPreviewAll: false,
+    });
   }
   const state = await getUserLearningState(session.userId);
   if (!state) {
-    return NextResponse.json({ authenticated: false, isAdmin: false });
+    return NextResponse.json({
+      authenticated: false,
+      isAdmin: false,
+      canPreviewAll: false,
+    });
   }
   return NextResponse.json({
     authenticated: true,
     isAdmin: state.role === "admin",
+    canPreviewAll: state.role === "admin" || state.role === "parent",
     state,
   });
 }

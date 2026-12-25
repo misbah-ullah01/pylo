@@ -23,10 +23,11 @@ import { CURRICULUM_WORLDS, LESSONS_BY_ID } from "@/data/curriculum";
 interface AdminUserRow {
   id: string;
   name: string;
+  username: string;
   email: string;
   avatar: string;
   grade: number;
-  role: "student" | "admin";
+  role: "student" | "parent" | "admin";
   starsEarned: number;
   lessonsCompleted: number;
   streakDays: number;
@@ -337,7 +338,7 @@ export default function AdminDashboardPage() {
                                 )}
                               </p>
                               <p className="text-xs font-semibold text-ink-muted">
-                                {u.email}
+                                @{u.username} • {u.email}
                               </p>
                             </div>
                           </div>
@@ -359,10 +360,10 @@ export default function AdminDashboardPage() {
                         <td className="py-3 px-3">
                           <p className="font-extrabold inline-flex items-center gap-1">
                             <Star className="w-3.5 h-3.5 text-star fill-star" />
-                            {u.starsEarned} / 30
+                            {u.starsEarned} / 198
                           </p>
                           <p className="text-xs font-semibold text-ink-muted">
-                            {u.lessonsCompleted} / 10 lessons
+                            {u.lessonsCompleted} / 66 lessons
                           </p>
                         </td>
                         <td className="py-3 px-3 font-bold">
@@ -413,7 +414,7 @@ export default function AdminDashboardPage() {
         <Card className="space-y-4">
           <h2 className="font-display font-extrabold text-xl flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-primary" />
-            Curriculum Inspector (All 10 Lessons Unlocked)
+            Curriculum Inspector (All 13 Worlds • 66 Lessons Unlocked)
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {CURRICULUM_WORLDS.map((w) => (
