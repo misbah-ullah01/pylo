@@ -244,7 +244,7 @@ export function InlinePythonBox({
               />
               <button
                 type="submit"
-                className="px-3 rounded-lg min-h-[44px] bg-chalk-yellow text-[#1d2a12] text-sm font-extrabold cursor-pointer"
+                className="px-3 rounded-lg min-h-[44px] bg-chalk-yellow text-[#10293a] text-sm font-extrabold cursor-pointer"
               >
                 Send
               </button>

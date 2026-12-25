@@ -1,30 +1,22 @@
 import type { Metadata } from "next";
-import {
-  Atkinson_Hyperlegible_Mono,
-  Atkinson_Hyperlegible_Next,
-  Lexend,
-} from "next/font/google";
+import { Fira_Sans, Inconsolata } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ui/ThemeProvider";
 import { SessionProvider } from "@/components/auth/SessionProvider";
 import { ALL_LESSONS } from "@/data/curriculum";
 
-// Lexend and Atkinson Hyperlegible were both designed to make reading easier.
-const lexend = Lexend({
+// Inconsolata is a coding font drawn after Consolas: headings, buttons and code use it.
+// Fira Sans carries the reading text.
+const inconsolata = Inconsolata({
   subsets: ["latin"],
-  variable: "--font-lexend",
+  variable: "--font-inconsolata",
   display: "swap",
 });
 
-const atkinson = Atkinson_Hyperlegible_Next({
+const firaSans = Fira_Sans({
   subsets: ["latin"],
-  variable: "--font-atkinson",
-  display: "swap",
-});
-
-const atkinsonMono = Atkinson_Hyperlegible_Mono({
-  subsets: ["latin"],
-  variable: "--font-atkinson-mono",
+  weight: ["400", "600", "700"],
+  variable: "--font-fira-sans",
   display: "swap",
 });
 
@@ -61,7 +53,7 @@ export default function RootLayout({
       lang="en"
       data-theme="light"
       suppressHydrationWarning
-      className={`${lexend.variable} ${atkinson.variable} ${atkinsonMono.variable}`}
+      className={`${inconsolata.variable} ${firaSans.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />

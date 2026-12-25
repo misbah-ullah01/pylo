@@ -15,6 +15,7 @@ import {
 import { useSession } from "@/components/auth/SessionProvider";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button } from "@/components/ui/Button";
+import { PasswordField } from "@/components/ui/PasswordField";
 import { Card } from "@/components/ui/Card";
 import { ChildAvatar } from "@/components/ui/ChildAvatar";
 import { Dialog } from "@/components/ui/Dialog";
@@ -484,18 +485,15 @@ export default function AdminDashboardPage() {
           {pwTarget && (
             <form onSubmit={handleChangePassword} className="space-y-4">
               <p className="text-sm font-semibold text-ink-muted">
-                Set a new password for <strong>{pwTarget.email}</strong>. Minimum
-                8 characters.
+                Set a new password for <strong>{pwTarget.email}</strong>.
               </p>
-              <input
-                type="password"
-                required
-                minLength={8}
-                maxLength={128}
+              <PasswordField
+                id="reset-password"
+                label="New password"
+                kind="new"
                 value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="New password (min 8 chars)"
-                className="w-full min-h-[46px] px-3.5 rounded-[var(--radius-sm)] bg-surface-alt border border-outline text-sm font-bold text-ink"
+                onChange={setNewPassword}
+                help="At least 8 characters."
               />
               <div className="flex justify-end gap-2">
                 <Button

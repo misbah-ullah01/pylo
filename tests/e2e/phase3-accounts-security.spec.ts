@@ -1,4 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+/** Password boxes open when a person goes to them, so go there first. */
+async function typePassword(box: Locator, password: string) {
+  await box.click();
+  await box.fill(password);
+}
 
 test.describe("PRIMM Accounts, Parent Control Panel, Unique Usernames & Admin Dashboard", () => {
   test("student signs up with unique username, starts at 0 stars, keeps session across tabs, and is blocked from /parent and /admin", async ({
@@ -12,9 +18,9 @@ test.describe("PRIMM Accounts, Parent Control Panel, Unique Usernames & Admin Da
     await page.getByLabel("Your Name").fill("Zainab");
     await page.getByLabel(/Unique Username/i).fill(username);
     await page.getByLabel("Email Address").fill(email);
-    await page.getByLabel("Password", { exact: true }).fill("MySecretPass123!");
+    await typePassword(page.getByLabel("Password", { exact: true }), "MySecretPass123!");
     await page
-      .getByRole("button", { name: /Create Account & Start Learning/i })
+      .getByRole("button", { name: "Create Account", exact: true })
       .click();
 
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
@@ -43,12 +49,12 @@ test.describe("PRIMM Accounts, Parent Control Panel, Unique Usernames & Admin Da
   }) => {
     const ts = Date.now();
     await page.goto("/signup?mode=signup");
-    await page.getByRole("button", { name: "Parent Control Panel" }).click();
+    await page.getByRole("button", { name: "A parent" }).click();
     await page.getByLabel("Your Name").fill("Mrs. Khan");
     await page.getByLabel(/Unique Username/i).fill(`parent_khan_${ts}`);
     await page.getByLabel("Email Address").fill(`parent-${ts}@pylo.test`);
-    await page.getByLabel("Password", { exact: true }).fill("ParentSecret123!");
-    await page.getByRole("button", { name: "Create Parent Account" }).click();
+    await typePassword(page.getByLabel("Password", { exact: true }), "ParentSecret123!");
+    await page.getByRole("button", { name: "Create Account", exact: true }).click();
 
     await expect(page).toHaveURL(/\/parent/, { timeout: 15_000 });
     await expect(page.getByRole("heading", { name: "Family Learning Reports" })).toBeVisible();
@@ -58,7 +64,7 @@ test.describe("PRIMM Accounts, Parent Control Panel, Unique Usernames & Admin Da
     await page.getByLabel(/Child's Name/i).fill("Hamza");
     await page.getByLabel(/Unique Username/i).fill(`hamza_kid_${ts}`);
     await page.getByLabel(/Custom Email/i).fill(`hamza-${ts}@pylo.test`);
-    await page.getByLabel(/Password/i).fill("HamzaPass123!");
+    await typePassword(page.getByLabel(/Password/i), "HamzaPass123!");
     await page.getByRole("button", { name: "Create Child Account" }).click();
 
     await expect(page.getByRole("status")).toContainText(`Registered Hamza (@hamza_kid_${ts})`);
@@ -66,8 +72,24 @@ test.describe("PRIMM Accounts, Parent Control Panel, Unique Usernames & Admin Da
 
     // Reset the child's password
     await page.getByRole("button", { name: "Reset Password" }).click();
-    await page.getByLabel("New password").fill("HamzaNewPass456!");
+    await typePassword(page.getByLabel("New password"), "HamzaNewPass456!");
     await page.getByRole("button", { name: "Save New Password" }).click();
     await expect(page.getByRole("status")).toContainText("Password updated for Hamza");
+  });
+
+  test("a password cannot be filled in unasked, and never carries over into a new account", async ({ page }) => {
+    await page.goto("/signup");
+    const box = page.getByLabel("Password", { exact: true });
+    await expect(box).toHaveValue("");
+    await expect(box).toHaveJSProperty("readOnly", true);
+
+    await box.click();
+    await box.pressSequentially("FromAnotherPlace1");
+    await expect(box).toHaveValue("FromAnotherPlace1");
+
+    await page.getByRole("button", { name: "Create an account" }).click();
+    await expect(box).toHaveValue("");
+    await expect(box).toHaveJSProperty("readOnly", true);
+    await expect(box).toHaveAttribute("autocomplete", "new-password");
   });
 });

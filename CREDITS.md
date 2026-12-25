@@ -11,7 +11,7 @@ All lessons, stories, art, mascot designs, and characters in Pylo are original w
 
 ## Third-Party Libraries & Assets
 
-- **Baloo 2** & **Nunito** fonts — Google Fonts (SIL Open Font License 1.1), loaded and self-hosted via `next/font/google`.
+- **Inconsolata** & **Fira Sans** fonts — Google Fonts (SIL Open Font License 1.1), loaded and self-hosted via `next/font/google`.
 - **Lucide Icons** (`lucide-react@1.95.0`) — ISC License (`https://lucide.dev`).
 - **Pyodide** (`v0.27.5`) — Mozilla Public License 2.0 (`https://pyodide.org`).
 - **Google Blockly** (`blockly@13.5.1`) — Apache License 2.0 (`https://developers.google.com/blockly`).

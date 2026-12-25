@@ -8,7 +8,7 @@ import type { LectureVisual as AnyVisual } from "@/data/lectureTypes";
 export type Visual = Exclude<AnyVisual, { kind: "code" }>;
 
 const boardButton =
-  "inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-[var(--radius-md)] bg-chalk-yellow text-[#1d2a12] font-bold text-base cursor-pointer hover:brightness-105 disabled:opacity-50 disabled:cursor-default";
+  "inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-[var(--radius-md)] bg-chalk-yellow text-[#10293a] font-bold text-base cursor-pointer hover:brightness-105 disabled:opacity-50 disabled:cursor-default";
 
 /** Teaching visuals, drawn on the classroom board. */
 export function LectureVisual({ visual }: { visual: Visual }) {
@@ -143,7 +143,7 @@ function RobotBoard({ visual }: { visual: Of<"robot"> }) {
           <span
             key={i}
             className={`px-2 py-0.5 rounded transition-colors ${
-              i === at - 1 ? "bg-chalk-yellow text-[#1d2a12]" : i < at ? "text-chalk" : "text-chalk-dim"
+              i === at - 1 ? "bg-chalk-yellow text-[#10293a]" : i < at ? "text-chalk" : "text-chalk-dim"
             }`}
           >
             {STEP_NAMES[cmd]}
@@ -219,7 +219,7 @@ function CompareBoard({ visual }: { visual: Of<"compare"> }) {
       {[visual.left, visual.right].map((side, i) => (
         <div key={side.title} className={`min-w-0 ${i === 0 ? "xl:pr-4" : "xl:pl-4"}`}>
           <p className="text-chalk-yellow mb-2">{side.title}</p>
-          <p className="font-mono text-[0.95rem] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
+          <p className="font-mono text-base leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
             {side.body}
           </p>
         </div>

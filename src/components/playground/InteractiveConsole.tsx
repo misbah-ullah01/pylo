@@ -26,7 +26,7 @@ export function InteractiveConsole({
 
   return (
     <Card className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-display font-extrabold">What Python says</h2>
         <span
           data-testid="runner-status"

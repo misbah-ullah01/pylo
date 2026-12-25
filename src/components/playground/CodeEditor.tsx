@@ -66,7 +66,7 @@ const pyloEditorTheme = EditorView.theme(
     "&": {
       backgroundColor: "var(--bg-surface)",
       color: "var(--code-ink)",
-      fontSize: "17px",
+      fontSize: "19px",
     },
     ".cm-content": {
       fontFamily: "var(--font-mono)",

@@ -42,7 +42,7 @@ export default function StudentDashboardPage() {
     <div className="min-h-screen text-ink">
       <AppHeader />
 
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 pb-16">
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-12 pb-16">
         {!loaded ? (
           <div className="animate-pulse space-y-4" aria-hidden="true">
             <div className="h-9 w-72 rounded bg-surface-alt" />

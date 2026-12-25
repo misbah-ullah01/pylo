@@ -120,14 +120,17 @@ export function LectureView({
   return (
     <div className="space-y-14 text-lg leading-relaxed">
       <header className="space-y-6">
-        <h1 className="font-display font-extrabold text-4xl sm:text-5xl leading-[1.12]">{lecture.question}</h1>
-        <div className="flex items-start gap-4">
+        <h1 className="font-display font-extrabold text-3xl sm:text-4xl leading-[1.15]">{lecture.question}</h1>
+        <div className="flex items-start gap-5 rounded-[var(--radius-lg)] bg-surface border border-outline-subtle px-5 py-4">
+          <div className="min-w-0 space-y-1">
+            <p className="font-mono text-lg text-success">
+              <span aria-hidden="true"># </span>Why learn this now?
+            </p>
+            <p>{lecture.whyNow}</p>
+          </div>
           <span className="hidden sm:block shrink-0">
-            <PipMascot size={64} expression="happy" />
+            <PipMascot size={56} expression="happy" />
           </span>
-          <p className="border-l-4 border-gold pl-4">
-            <strong>Why learn this now?</strong> {lecture.whyNow}
-          </p>
         </div>
       </header>
 
@@ -209,12 +212,12 @@ export function LectureView({
               </li>
             ))}
           </ul>
-          <p className="border-l-4 border-gold pl-4">
-            <strong>Easy to mix up.</strong> Some people think: &ldquo;{lecture.myth.wrong}&rdquo;{" "}
+          <p className="rounded-[var(--radius-lg)] bg-gold-bg px-5 py-4">
+            <strong className="font-mono text-lg">Easy to mix up.</strong> Some people think: &ldquo;{lecture.myth.wrong}&rdquo;{" "}
             {lecture.myth.right}
           </p>
-          <p className="border-l-4 border-outline-subtle pl-4">
-            <strong>In real life.</strong> {lecture.realLife}
+          <p className="rounded-[var(--radius-lg)] bg-info-bg px-5 py-4">
+            <strong className="font-mono text-lg">In real life.</strong> {lecture.realLife}
           </p>
           <Button size="lg" onClick={onFinished}>
             Now try it: Predict

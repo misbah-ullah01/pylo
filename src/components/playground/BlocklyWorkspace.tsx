@@ -10,8 +10,8 @@ const pyloTheme = () =>
   (theme ??= Blockly.Theme.defineTheme("pylo", {
     name: "pylo",
     base: Blockly.Themes.Classic,
-    componentStyles: { insertionMarkerColour: "#0d7a70", insertionMarkerOpacity: 0.4 },
-    fontStyle: { family: "Atkinson Hyperlegible Next, system-ui, sans-serif", weight: "700", size: 13 },
+    componentStyles: { insertionMarkerColour: "#d4265b", insertionMarkerOpacity: 0.4 },
+    fontStyle: { family: "Fira Sans, system-ui, sans-serif", weight: "700", size: 13 },
   }));
 
 interface BlocklyWorkspaceProps {

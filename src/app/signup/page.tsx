@@ -3,22 +3,12 @@
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import {
-  ArrowRight,
-  AtSign,
-  Eye,
-  EyeOff,
-  KeyRound,
-  Mail,
-  User,
-  Users,
-} from "lucide-react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { AVATAR_OPTIONS, ChildAvatar } from "@/components/ui/ChildAvatar";
-import { PipMascot } from "@/components/ui/PipMascot";
+import { PasswordField } from "@/components/ui/PasswordField";
+import { fieldInput, fieldLabel } from "@/components/ui/fieldStyles";
 
 function SignUpFormInner() {
   const router = useRouter();
@@ -36,7 +26,6 @@ function SignUpFormInner() {
   const [email, setEmail] = useState("");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [grade, setGrade] = useState(6);
   const [avatar, setAvatar] = useState("snow-leopard");
   const [loading, setLoading] = useState(false);
@@ -97,351 +86,198 @@ function SignUpFormInner() {
     }
   };
 
+  const switchTo = (next: "login" | "signup") => {
+    setMode(next);
+    setError(null);
+    // A password filled in for signing in must never end up in a new account.
+    setPassword("");
+  };
+
+  const choice = (on: boolean) =>
+    `min-h-[48px] px-3 rounded-[var(--radius-md)] border-2 font-bold cursor-pointer ${
+      on ? "border-primary bg-info-bg text-ink" : "border-outline-subtle bg-surface text-ink-muted hover:border-outline"
+    }`;
+
   return (
-    <Card className="space-y-6">
-      <div className="flex items-center gap-4">
-        <PipMascot
-          expression={error ? "thinking" : "happy"}
-          size={72}
-          animate
-        />
-        <div>
-          <h1 className="font-display font-extrabold text-2xl sm:text-3xl">
-            {mode === "signup" ? "Create Your Free Account" : "Sign In to Pylo"}
-          </h1>
-        </div>
+    <div className="space-y-7">
+      <div className="space-y-2">
+        <h1 className="font-display text-4xl sm:text-5xl">
+          {mode === "signup" ? "Create your free account" : "Welcome back"}
+        </h1>
+        <p className="text-lg text-ink-muted">
+          {mode === "signup" ? "Already have one?" : "New to Pylo?"}{" "}
+          <button
+            type="button"
+            onClick={() => switchTo(mode === "signup" ? "login" : "signup")}
+            className="min-h-[44px] text-primary font-bold underline cursor-pointer"
+          >
+            {mode === "signup" ? "Sign in instead" : "Create an account"}
+          </button>
+        </p>
       </div>
 
-      {/* Mode switcher */}
-      <div
-        role="tablist"
-        aria-label="Account mode"
-        className="grid grid-cols-2 gap-1.5 p-1.5 rounded-full bg-surface-alt border border-outline"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "login"}
-          onClick={() => {
-            setMode("login");
-            setError(null);
-          }}
-          className={`min-h-[44px] rounded-full font-display font-extrabold text-sm cursor-pointer transition-all ${
-            mode === "login"
-              ? "bg-primary text-primary-fg border border-outline shadow-xs"
-              : "text-ink hover:bg-surface border-2 border-transparent"
-          }`}
-        >
-          Sign In
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "signup"}
-          onClick={() => {
-            setMode("signup");
-            setError(null);
-          }}
-          className={`min-h-[44px] rounded-full font-display font-extrabold text-sm cursor-pointer transition-all ${
-            mode === "signup"
-              ? "bg-primary text-primary-fg border border-outline shadow-xs"
-              : "text-ink hover:bg-surface border-2 border-transparent"
-          }`}
-        >
-          Create Account
-        </button>
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-5">
         {mode === "signup" && (
           <>
-            {/* Student vs Parent Role Selector */}
-            <div>
-              <label className="block text-sm font-extrabold mb-1.5">
-                Account Type
-              </label>
+            <fieldset>
+              <legend className={fieldLabel}>Who is this account for?</legend>
               <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAccountType("student")}
-                  className={`min-h-[46px] px-3 rounded-xl border-2 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer ${
-                    accountType === "student"
-                      ? "bg-primary text-primary-fg border-outline"
-                      : "bg-surface-alt text-ink border-outline-subtle"
-                  }`}
-                >
-                  <User className="w-4 h-4" />
-                  Student
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAccountType("parent")}
-                  className={`min-h-[46px] px-3 rounded-xl border-2 text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer ${
-                    accountType === "parent"
-                      ? "bg-primary text-primary-fg border-outline"
-                      : "bg-surface-alt text-ink border-outline-subtle"
-                  }`}
-                >
-                  <Users className="w-4 h-4" />
-                  Parent Control Panel
-                </button>
+                {(["student", "parent"] as const).map((type) => (
+                  <button
+                    key={type}
+                    type="button"
+                    aria-pressed={accountType === type}
+                    onClick={() => setAccountType(type)}
+                    className={choice(accountType === type)}
+                  >
+                    {type === "student" ? "A student" : "A parent"}
+                  </button>
+                ))}
               </div>
               {accountType === "parent" && (
-                <p className="text-xs font-semibold text-ink-muted mt-1.5">
-                  Parent accounts get a separate Control Panel to register children with unique usernames, view progress reports, reset children&apos;s passwords, and preview all 66 lessons.
+                <p className="text-ink-muted mt-2">
+                  You can add your children, follow their progress and reset their passwords.
                 </p>
               )}
-            </div>
+            </fieldset>
 
             <div>
-              <label
-                htmlFor="user-name"
-                className="block text-sm font-extrabold mb-1.5"
-              >
+              <label htmlFor="user-name" className={fieldLabel}>
                 Your Name
               </label>
-              <div className="relative">
-                <User
-                  className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2"
-                  aria-hidden="true"
-                />
-                <input
-                  id="user-name"
-                  type="text"
-                  required
-                  maxLength={40}
-                  autoComplete="name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Ayesha or Bilal"
-                  className="w-full min-h-[48px] pl-10 pr-4 rounded-xl bg-surface-alt border border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
-                />
-              </div>
+              <input
+                id="user-name"
+                type="text"
+                required
+                maxLength={40}
+                autoComplete="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className={fieldInput}
+              />
             </div>
 
             <div>
-              <label
-                htmlFor="user-username"
-                className="block text-sm font-extrabold mb-1.5"
-              >
-                Unique Username{" "}
-                <span className="text-xs font-semibold text-ink-muted">
-                  (letters, numbers, underscores)
-                </span>
+              <label htmlFor="user-username" className={fieldLabel}>
+                Unique Username
               </label>
-              <div className="relative">
-                <AtSign
-                  className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2"
-                  aria-hidden="true"
-                />
-                <input
-                  id="user-username"
-                  type="text"
-                  required
-                  minLength={3}
-                  maxLength={24}
-                  pattern="[a-zA-Z0-9_]{3,24}"
-                  autoComplete="username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="e.g. ayesha_coder"
-                  className="w-full min-h-[48px] pl-10 pr-4 rounded-xl bg-surface-alt border border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
-                />
-              </div>
+              <input
+                id="user-username"
+                type="text"
+                required
+                minLength={3}
+                maxLength={24}
+                pattern="[a-zA-Z0-9_]{3,24}"
+                autoComplete="username"
+                aria-describedby="username-help"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className={fieldInput}
+              />
+              <p id="username-help" className="text-ink-muted mt-1.5">
+                Letters, numbers and _ only, like ayesha_coder.
+              </p>
             </div>
 
             <div>
-              <label
-                htmlFor="user-email"
-                className="block text-sm font-extrabold mb-1.5"
-              >
+              <label htmlFor="user-email" className={fieldLabel}>
                 Email Address
               </label>
-              <div className="relative">
-                <Mail
-                  className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2"
-                  aria-hidden="true"
-                />
-                <input
-                  id="user-email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full min-h-[48px] pl-10 pr-4 rounded-xl bg-surface-alt border border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
-                />
-              </div>
+              <input
+                id="user-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className={fieldInput}
+              />
             </div>
           </>
         )}
 
         {mode === "login" && (
           <div>
-            <label
-              htmlFor="login-identifier"
-              className="block text-sm font-extrabold mb-1.5"
-            >
+            <label htmlFor="login-identifier" className={fieldLabel}>
               Email or Username
             </label>
-            <div className="relative">
-              <Mail
-                className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2"
-                aria-hidden="true"
-              />
-              <input
-                id="login-identifier"
-                type="text"
-                required
-                autoComplete="username"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="you@example.com or ayesha_coder"
-                className="w-full min-h-[48px] pl-10 pr-4 rounded-xl bg-surface-alt border border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
+            <input
+              id="login-identifier"
+              type="text"
+              required
+              autoComplete="username"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              className={fieldInput}
+            />
           </div>
         )}
 
-        <div>
-          <label
-            htmlFor="user-password"
-            className="block text-sm font-extrabold mb-1.5"
-          >
-            Password
-          </label>
-          <div className="relative">
-            <KeyRound
-              className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2"
-              aria-hidden="true"
-            />
-            <input
-              id="user-password"
-              type={showPassword ? "text" : "password"}
-              required
-              minLength={mode === "signup" ? 8 : 1}
-              maxLength={128}
-              autoComplete={
-                mode === "signup" ? "new-password" : "current-password"
-              }
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={
-                mode === "signup"
-                  ? "At least 8 characters"
-                  : "Enter your password"
-              }
-              className="w-full min-h-[48px] pl-10 pr-12 rounded-xl bg-surface-alt border border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-ink-muted hover:text-ink cursor-pointer"
-            >
-              {showPassword ? (
-                <EyeOff className="w-4 h-4" />
-              ) : (
-                <Eye className="w-4 h-4" />
-              )}
-            </button>
-          </div>
-          {mode === "login" && (
-            <p className="text-xs font-semibold text-ink-muted mt-1.5">
-              Forgot your password? If a parent registered your account, they can reset it instantly from their Parent Control Panel.
-            </p>
-          )}
-        </div>
+        <PasswordField
+          key={mode}
+          id="user-password"
+          label="Password"
+          kind={mode === "signup" ? "new" : "current"}
+          value={password}
+          onChange={setPassword}
+          help={
+            mode === "signup"
+              ? "At least 8 characters. Three words you can remember work well."
+              : "Forgot it? If a parent made your account, they can set a new one in the parent panel."
+          }
+        />
 
         {mode === "signup" && accountType === "student" && (
           <>
-            <div>
-              <label className="block text-sm font-extrabold mb-1.5">
-                Choose Your Avatar
-              </label>
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            <fieldset>
+              <legend className={fieldLabel}>Pick a picture</legend>
+              <div className="grid grid-cols-3 gap-2">
                 {AVATAR_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={avatar === opt.id}
                     onClick={() => setAvatar(opt.id)}
-                    className={`flex flex-col items-center gap-1 p-2 rounded-xl border-2 cursor-pointer transition-all ${
-                      avatar === opt.id
-                        ? "border-primary bg-primary/15 scale-[1.03]"
-                        : "border-outline-subtle bg-surface-alt hover:border-outline"
-                    }`}
+                    className={`${choice(avatar === opt.id)} flex flex-col items-center gap-1 py-2`}
                   >
-                    <ChildAvatar avatarId={opt.id} size={38} />
-                    <span className="text-xs font-extrabold leading-tight">
-                      {opt.label.split(" ")[0]}
-                    </span>
+                    <ChildAvatar avatarId={opt.id} size={40} />
+                    <span className="leading-tight">{opt.label.split(" ")[0]}</span>
                   </button>
                 ))}
               </div>
-            </div>
+            </fieldset>
 
-            <div>
-              <label className="block text-sm font-extrabold mb-1.5">
-                Grade (4–8)
-              </label>
+            <fieldset>
+              <legend className={fieldLabel}>Grade</legend>
               <div className="grid grid-cols-5 gap-2">
                 {[4, 5, 6, 7, 8].map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    onClick={() => setGrade(g)}
-                    className={`min-h-[44px] rounded-xl border-2 font-display font-extrabold text-sm cursor-pointer ${
-                      grade === g
-                        ? "bg-primary text-primary-fg border-outline"
-                        : "bg-surface-alt text-ink border-outline-subtle hover:border-outline"
-                    }`}
-                  >
-                    Gr {g}
+                  <button key={g} type="button" aria-pressed={grade === g} onClick={() => setGrade(g)} className={choice(grade === g)}>
+                    {g}
                   </button>
                 ))}
               </div>
-            </div>
+            </fieldset>
           </>
         )}
 
         {error && (
-          <div
-            role="alert"
-            className="p-3 rounded-xl bg-danger-soft border-2 border-danger text-sm font-bold text-ink"
-          >
+          <p role="alert" className="p-3 rounded-[var(--radius-md)] bg-danger-soft border border-danger">
             {error}
-          </div>
+          </p>
         )}
 
-        <Button
-          type="submit"
-          variant="primary"
-          size="lg"
-          disabled={loading}
-          className="w-full"
-        >
-          {loading
-            ? mode === "signup"
-              ? "Creating Account..."
-              : "Signing In..."
-            : mode === "signup"
-              ? accountType === "parent"
-                ? "Create Parent Account"
-                : "Create Account & Start Learning"
-              : "Sign In"}
-          <ArrowRight className="w-5 h-5" aria-hidden="true" />
+        <Button type="submit" size="lg" disabled={loading} className="w-full">
+          {loading ? "One moment" : mode === "signup" ? "Create Account" : "Sign In"}
         </Button>
       </form>
 
-      <p className="text-xs font-semibold text-ink-muted text-center">
-        100% free, ad-free, and safe. Read our{" "}
+      <p className="text-ink-muted">
+        Free, with no ads.{" "}
         <Link href="/privacy" className="inline-flex items-center min-h-[44px] text-primary underline font-bold">
-          Privacy Notice
+          How we look after your data
         </Link>
-        .
       </p>
-    </Card>
+    </div>
   );
 }
 
@@ -449,12 +285,10 @@ export default function SignUpPage() {
   return (
     <div className="min-h-screen flex flex-col">
       <AppHeader />
-      <main className="flex-1 max-w-xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <main className="flex-1 max-w-lg w-full mx-auto px-4 sm:px-6 py-10 sm:py-14">
         <Suspense
           fallback={
-            <Card>
-              <p className="font-bold text-ink-muted">Loading...</p>
-            </Card>
+            <p className="text-ink-muted">Loading</p>
           }
         >
           <SignUpFormInner />

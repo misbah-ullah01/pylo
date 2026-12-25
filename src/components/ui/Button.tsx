@@ -17,7 +17,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-primary text-primary-fg hover:bg-primary-hover border border-outline storybook-btn",
+    "bg-action text-action-fg hover:bg-action-hover border border-outline storybook-btn",
   warm: "bg-warm text-warm-fg hover:bg-warm-hover border border-outline storybook-btn",
   secondary:
     "bg-surface text-ink hover:bg-surface-alt border border-outline storybook-btn",

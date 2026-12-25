@@ -49,7 +49,7 @@ export function StepThroughTheatre({
 
   return (
     <div className="rounded-[var(--radius-lg)] border border-outline bg-surface overflow-hidden">
-      <div className="px-3 py-3 font-mono text-[1.0625rem] overflow-x-auto">
+      <div className="px-3 py-3 font-mono text-base overflow-x-auto">
         {codeLines.map((line, idx) => {
           const active = current?.line === idx + 1;
           return (

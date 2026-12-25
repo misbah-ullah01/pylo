@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Check, ChevronDown, Eye, Lock, Star } from "lucide-react";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { ChildAvatar } from "@/components/ui/ChildAvatar";
+import { CodeWindow } from "@/components/ui/CodeWindow";
 import { ProgressStars } from "@/components/ui/ProgressStars";
 import { linkPlain, linkSolid } from "@/components/ui/linkStyles";
 import {
@@ -48,7 +49,7 @@ export function WorldMap({ questions, intros }: WorldMapProps) {
     <div className="min-h-screen text-ink">
       <AppHeader />
 
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 pb-16 space-y-10">
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-12 pb-16 space-y-10">
         {!loaded ? (
           <div className="animate-pulse space-y-4" aria-hidden="true">
             <div className="h-9 w-72 rounded bg-surface-alt" />
@@ -75,23 +76,25 @@ export function WorldMap({ questions, intros }: WorldMapProps) {
               </p>
             </div>
 
-            <div className="rounded-[var(--radius-lg)] bg-board border border-board-edge text-chalk p-5 sm:p-7 flex flex-col md:flex-row md:items-end justify-between gap-6">
-              <div className="space-y-2 max-w-[46ch]">
-                <p className="text-chalk-dim">
-                  Up next: {nextLesson.title}
-                </p>
-                <p className="font-display font-bold text-2xl sm:text-3xl leading-snug text-balance">
-                  {questions[nextLesson.id]}
-                </p>
+            <CodeWindow file="next_lesson.py">
+              <div className="p-5 sm:p-7 flex flex-col md:flex-row md:items-end justify-between gap-6">
+                <div className="space-y-2 max-w-[46ch]">
+                  <p className="font-mono text-lg text-chalk-comment">
+                    <span aria-hidden="true"># </span>Up next: {nextLesson.title}
+                  </p>
+                  <p className="font-display text-2xl sm:text-3xl leading-tight text-balance">
+                    {questions[nextLesson.id]}
+                  </p>
+                </div>
+                <Link
+                  href={`/lesson/${nextLesson.id}`}
+                  className="storybook-btn inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-[var(--radius-md)] bg-chalk-yellow text-[#10293a] font-display font-bold shrink-0"
+                >
+                  {doneCount === 0 ? "Start this lesson" : "Continue"}
+                  <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                </Link>
               </div>
-              <Link
-                href={`/lesson/${nextLesson.id}`}
-                className="storybook-btn inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-[var(--radius-md)] bg-chalk-yellow text-[#1d2a12] font-display font-bold shrink-0"
-              >
-                {doneCount === 0 ? "Start this lesson" : "Continue"}
-                <ArrowRight className="w-5 h-5" aria-hidden="true" />
-              </Link>
-            </div>
+            </CodeWindow>
 
             {canPreviewAll && (
               <p className="inline-flex items-center gap-2 text-info-text">
@@ -137,18 +140,18 @@ export function WorldMap({ questions, intros }: WorldMapProps) {
                     >
                       <span
                         aria-hidden="true"
-                        className={`w-11 h-11 shrink-0 rounded-full inline-flex items-center justify-center font-display font-bold text-lg border ${
+                        className={`w-11 h-11 shrink-0 rounded-[var(--radius-md)] inline-flex items-center justify-center font-display text-xl border ${
                           allDone
                             ? "bg-success text-success-fg border-success"
                             : unlocked
-                              ? "bg-primary text-primary-fg border-primary"
-                              : "bg-surface text-ink-muted border-outline"
+                              ? "bg-board text-chalk-yellow border-board"
+                              : "text-ink-muted border-outline"
                         }`}
                       >
-                        {allDone ? <Check className="w-5 h-5" /> : world.number}
+                        {allDone ? <Check className="w-5 h-5" strokeWidth={3} /> : world.number}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block font-display font-bold text-xl leading-tight">
+                        <span className="block font-display text-xl leading-tight">
                           <span className="sr-only">World {world.number}: </span>
                           {world.title}
                         </span>

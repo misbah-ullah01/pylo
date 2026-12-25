@@ -13,6 +13,7 @@ import {
 import { useSession } from "@/components/auth/SessionProvider";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button } from "@/components/ui/Button";
+import { PasswordField } from "@/components/ui/PasswordField";
 import { Card } from "@/components/ui/Card";
 import { AVATAR_OPTIONS, ChildAvatar } from "@/components/ui/ChildAvatar";
 import { Dialog } from "@/components/ui/Dialog";
@@ -176,7 +177,7 @@ export default function ParentControlPanelPage() {
               Parent Control Panel Only
             </h1>
             <p className="text-sm font-semibold text-ink-muted">
-              This panel is separate from student accounts. Sign in with a Parent account to register children, view progress reports, reset child passwords, and preview the full 66-lesson course.
+              This panel is separate from student accounts. Sign in with a Parent account to register children, view progress reports, reset child passwords, and preview every lesson in the course.
             </p>
             <div className="flex justify-center gap-3">
               <Link href="/signup?mode=signup">
@@ -397,22 +398,14 @@ export default function ParentControlPanelPage() {
               />
             </div>
 
-            <div>
-              <label htmlFor="c-pass" className="block text-xs font-extrabold mb-1">
-                Password (min 8 chars)
-              </label>
-              <input
-                id="c-pass"
-                type="password"
-                required
-                minLength={8}
-                maxLength={128}
-                value={childPassword}
-                onChange={(e) => setChildPassword(e.target.value)}
-                placeholder="At least 8 characters"
-                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-alt border border-outline text-sm font-bold"
-              />
-            </div>
+            <PasswordField
+              id="c-pass"
+              label="Password for your child"
+              kind="new"
+              value={childPassword}
+              onChange={setChildPassword}
+              help="At least 8 characters. Choose one that is not your own."
+            />
 
             <div className="grid grid-cols-5 gap-1.5">
               {[4, 5, 6, 7, 8].map((g) => (
@@ -474,16 +467,13 @@ export default function ParentControlPanelPage() {
               <p className="text-sm font-semibold text-ink-muted">
                 Set a new password for <strong>@{pwTarget.username}</strong>.
               </p>
-              <input
-                type="password"
-                aria-label="New password"
-                required
-                minLength={8}
-                maxLength={128}
+              <PasswordField
+                id="reset-password"
+                label="New password"
+                kind="new"
                 value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="New password (min 8 chars)"
-                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-alt border border-outline text-sm font-bold"
+                onChange={setNewPassword}
+                help="At least 8 characters."
               />
               <div className="flex justify-end gap-2">
                 <Button

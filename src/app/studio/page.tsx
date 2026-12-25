@@ -111,7 +111,7 @@ export default function PlaygroundPage() {
     <div className={big ? "fixed inset-0 z-50 bg-canvas text-ink overflow-y-auto" : "min-h-screen text-ink"}>
       {!big && <AppHeader sticky={false} />}
 
-      <main className="w-full max-w-[1500px] mx-auto px-4 sm:px-6 py-5 space-y-4">
+      <main className="w-full max-w-[1500px] mx-auto px-4 sm:px-6 pt-8 pb-5 space-y-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <h1 className="w-full sm:w-auto text-3xl font-display font-extrabold mr-auto">Playground</h1>
           <ViewSwitch view={view} onChange={showAs} />

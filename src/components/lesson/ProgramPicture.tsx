@@ -21,7 +21,7 @@ export function ProgramPicture({ code, start }: { code: string; start: CodeView 
         className={
           asBlocks
             ? "sr-only"
-            : "px-5 py-4 font-mono text-[1.0625rem] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"
+            : "px-5 py-4 font-mono text-base leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"
         }
       >
         {code}

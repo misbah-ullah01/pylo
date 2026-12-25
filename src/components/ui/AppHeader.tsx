@@ -30,16 +30,15 @@ export function AppHeader({ sticky = true }: { sticky?: boolean }) {
   };
 
   return (
-    <header className={`${sticky ? "sticky top-0" : ""} z-40 bg-surface border-b border-outline-subtle`}>
+    <header className={`${sticky ? "sticky top-0" : "relative"} z-40 bg-board border-b-[3px] border-chalk-yellow`}>
       <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2">
         <Link
           href="/"
           aria-label="Pylo home"
-          className="group inline-flex items-center gap-2.5 min-h-[44px] px-1.5 rounded-xl font-display font-extrabold text-2xl tracking-tight text-ink shrink-0"
+          className="group inline-flex items-center gap-2.5 min-h-[44px] px-1.5 rounded-xl font-display font-extrabold text-3xl text-chalk shrink-0"
         >
           <PyloLogo
-            size={38}
-            className=""
+            size={36}
           />
           <span>Pylo</span>
         </Link>
@@ -56,10 +55,10 @@ export function AppHeader({ sticky = true }: { sticky?: boolean }) {
                 key={label}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 border-b-2 text-base transition-colors ${
+                className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 border-b-2 font-display transition-colors ${
                   active
-                    ? "border-primary text-primary font-bold"
-                    : "border-transparent text-ink hover:border-outline"
+                    ? "border-chalk-yellow text-chalk-yellow font-bold"
+                    : "border-transparent text-chalk hover:border-chalk-dim"
                 }`}
               >
                 <span>{label}</span>
@@ -117,7 +116,7 @@ export function AppHeader({ sticky = true }: { sticky?: boolean }) {
                 </Link>
               )}
 
-              <span className="inline-flex items-center gap-2 px-1.5 text-ink">
+              <span className="inline-flex items-center gap-2 px-1.5 text-chalk">
                 <ChildAvatar avatarId={user.avatar} size={32} />
                 <span className="max-w-[90px] truncate hidden sm:inline">{user.name}</span>
               </span>
@@ -151,7 +150,7 @@ export function AppHeader({ sticky = true }: { sticky?: boolean }) {
               href={href}
               aria-current={active ? "page" : undefined}
               className={`flex flex-col items-center justify-center min-h-[52px] rounded-[var(--radius-md)] text-sm font-bold ${
-                active ? "bg-success-bg text-ink" : "text-ink-muted"
+                active ? "bg-action text-action-fg" : "text-ink-muted"
               }`}
             >
               <Icon className="w-6 h-6" aria-hidden="true" />

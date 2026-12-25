@@ -9,7 +9,7 @@ export function RichText({ children }: { children: string }) {
           return (
             <code
               key={i}
-              className="font-mono text-[0.92em] px-1 py-0.5 rounded bg-surface-alt text-ink [overflow-wrap:anywhere]"
+              className="font-mono text-[1.08em] px-1 py-0.5 rounded bg-surface-alt text-ink [overflow-wrap:anywhere]"
             >
               {part.slice(1, -1)}
             </code>
