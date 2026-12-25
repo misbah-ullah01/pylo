@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { CheckCircle2, Play, RotateCcw, Square, Terminal, XCircle } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { CheckCircle2, Play, Square, XCircle } from "lucide-react";
+import { Blocks, ViewSwitch, type CodeView } from "@/components/playground/Blocks";
 import { CodeEditor } from "@/components/playground/CodeEditor";
 import { TurtleCanvas } from "@/components/playground/TurtleCanvas";
 import { Button } from "@/components/ui/Button";
+import type { BlocksOffer } from "@/lib/blocks/groups";
+import { pythonToBlocks } from "@/lib/blocks/pythonToBlocks";
 import type {
   ExerciseTestCase,
   MethodCheckRules,
@@ -40,11 +43,13 @@ interface InlinePythonBoxProps {
   onRunComplete?: (stdout: string, code: string) => void;
   onCodeChange?: (code: string) => void;
   minHeight?: string;
+  /** Lets the learner build the program from blocks as well. */
+  blocks?: BlocksOffer;
 }
 
 export function InlinePythonBox({
   boxId,
-  label = "Interactive Python Sandbox",
+  label = "Python",
   starterCode,
   runner,
   tests,
@@ -56,11 +61,33 @@ export function InlinePythonBox({
   onPass,
   onRunComplete,
   onCodeChange,
-  minHeight = "140px",
+  minHeight,
+  blocks,
 }: InlinePythonBoxProps) {
   const [code, setCode] = useState(starterCode);
   const [localInput, setLocalInput] = useState("");
   const [hasPassed, setHasPassed] = useState(false);
+
+
+  // Offered only when the starting program can be shown both ways.
+  const canUseBlocks = useMemo(
+    () => Boolean(blocks) && !readOnly && pythonToBlocks(starterCode) !== null,
+    [blocks, readOnly, starterCode],
+  );
+  const [view, setView] = useState<CodeView>(canUseBlocks && blocks?.first ? "blocks" : "python");
+  const [opened, setOpened] = useState(() => ({ n: 0, blocks: pythonToBlocks(starterCode) }));
+  const [blocksNote, setBlocksNote] = useState(false);
+
+  const openBlocks = (from: string) => {
+    const made = pythonToBlocks(from);
+    if (made) setOpened((o) => ({ n: o.n + 1, blocks: made }));
+    return made !== null;
+  };
+  const showAs = (next: CodeView) => {
+    const ok = next === "python" || openBlocks(code);
+    setBlocksNote(!ok);
+    if (ok) setView(next);
+  };
 
   // Sync starterCode when switching lessons
   useEffect(() => {
@@ -90,105 +117,113 @@ export function InlinePythonBox({
     onCodeChange?.(next);
   };
 
+  const drew = st.turtleCommands.some((c) => c.op === "line");
   const needsTurtle =
     showTurtle ||
     code.includes("import turtle") ||
-    (isThisBoxActive && st.turtleCommands.length > 0);
+    (isThisBoxActive && drew);
+
+  const lineCount = starterCode.split("\n").length;
+  const height = minHeight ?? `${Math.max(2, lineCount) * 28 + 28}px`;
 
   return (
-    <div className="rounded-2xl border-2 border-outline-subtle bg-surface overflow-hidden shadow-sm">
-      {/* Slim editor bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 bg-surface-alt border-b border-outline-subtle">
-        <div className="flex items-center gap-2 min-w-0">
-          <Terminal className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
-          <span className="text-xs font-extrabold uppercase tracking-wider text-ink truncate">
-            {label}
-          </span>
-          {hasPassed && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-success-bg text-ink text-[11px] font-extrabold border border-outline">
-              <CheckCircle2 className="w-3 h-3 text-success" />
-              Passed
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          {!readOnly && (
-            <button
-              type="button"
-              onClick={() => handleChange(starterCode)}
-              className="inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-lg bg-surface text-ink-muted hover:text-ink border border-outline-subtle text-xs font-bold cursor-pointer"
-              title="Reset code to starter"
+    <div className="rounded-[var(--radius-lg)] border border-outline bg-surface overflow-hidden">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-outline-subtle [&_button]:whitespace-nowrap">
+        <p className="mr-auto font-bold text-ink inline-flex items-center gap-2">
+          {label}
+          {hasPassed && <CheckCircle2 className="w-5 h-5 text-success" aria-label="Passed" />}
+        </p>
+        {canUseBlocks && <ViewSwitch view={view} onChange={showAs} />}
+        {isBusy ? (
+          <Button variant="danger" onClick={runner.stop}>
+            <Square className="w-4 h-4 fill-current" aria-hidden="true" />
+            Stop
+          </Button>
+        ) : (
+          <>
+            <Button
+              variant={tests ? "secondary" : "primary"}
+              disabled={disabled || st.status === "loading"}
+              onClick={() => runner.runForBox(boxId, code)}
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Reset
-            </button>
-          )}
-          {isBusy ? (
-            <Button variant="danger" size="md" onClick={runner.stop} className="!min-h-[36px] !px-3 !text-xs">
-              <Square className="w-3.5 h-3.5 fill-current" />
-              Stop
+              <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+              {st.status === "loading" ? "Waking up Python" : "Run"}
             </Button>
-          ) : (
-            <>
+            {tests && tests.length > 0 && (
               <Button
-                variant={tests ? "secondary" : "success"}
-                size="md"
+                variant="primary"
                 disabled={disabled || st.status === "loading"}
-                onClick={() => runner.runForBox(boxId, code)}
-                className="!min-h-[36px] !px-3.5 !text-xs"
+                onClick={() => runner.checkForBox(boxId, code, tests, methodCheck)}
               >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                {st.status === "loading" ? "Loading Python..." : "Run Python"}
+                Check my answer
               </Button>
-              {tests && tests.length > 0 && (
-                <Button
-                  variant="primary"
-                  size="md"
-                  disabled={disabled || st.status === "loading"}
-                  onClick={() => runner.checkForBox(boxId, code, tests, methodCheck)}
-                  className="!min-h-[36px] !px-3.5 !text-xs"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Check Answer
-                </Button>
-              )}
-            </>
-          )}
-        </div>
+            )}
+          </>
+        )}
       </div>
 
       {disabled && disabledReason && (
-        <div className="px-3.5 py-2 bg-gold-bg/60 border-b border-outline-subtle text-xs font-extrabold text-gold-text">
-          {disabledReason}
+        <p className="px-4 py-2 bg-gold-bg text-gold-text border-b border-outline-subtle">{disabledReason}</p>
+      )}
+
+      {blocksNote && (
+        <p role="status" className="px-4 py-2 bg-gold-bg text-gold-text border-b border-outline-subtle">
+          This program can&apos;t be shown as blocks. Check it for a typing mistake, or carry on in Python.
+        </p>
+      )}
+
+      {canUseBlocks && blocks && view === "blocks" ? (
+        <>
+          <Blocks
+            key={`${boxId}-${opened.n}`}
+            initial={opened.blocks}
+            groups={blocks.groups}
+            onChange={(python, _json, opening) => {
+              if (!opening) handleChange(python);
+            }}
+          />
+          <details className="border-t border-outline-subtle px-4">
+            <summary className="min-h-[44px] flex items-center text-primary font-bold cursor-pointer">
+              See it in Python
+            </summary>
+            <pre className="pb-4 font-mono text-base whitespace-pre-wrap [overflow-wrap:anywhere]">{code.trim()}</pre>
+          </details>
+        </>
+      ) : (
+        <CodeEditor
+          value={code}
+          onChange={readOnly ? () => {} : handleChange}
+          errorLine={isThisBoxActive ? (st.error?.lineNumber ?? null) : null}
+          ariaLabel={label}
+          minHeight={height}
+        />
+      )}
+
+      {!readOnly && code !== starterCode && (
+        <div className="flex justify-end px-1 border-t border-outline-subtle">
+          <button
+            type="button"
+            onClick={() => {
+              handleChange(starterCode);
+              openBlocks(starterCode);
+            }}
+            className="min-h-[44px] px-3 text-ink-muted hover:text-ink cursor-pointer"
+          >
+            Start over
+          </button>
         </div>
       )}
 
-      {/* Editor + Output split */}
-      <div className={`grid grid-cols-1 ${needsTurtle ? "lg:grid-cols-12" : "md:grid-cols-12"}`}>
-        <div className={`${needsTurtle ? "lg:col-span-7" : "md:col-span-7"} border-b md:border-b-0 md:border-r border-outline-subtle`}>
-          <div style={{ minHeight }}>
-            <CodeEditor
-              value={code}
-              onChange={readOnly ? () => {} : handleChange}
-              errorLine={isThisBoxActive ? (st.error?.lineNumber ?? null) : null}
-              ariaLabel={label}
-            />
+      {needsTurtle && (isThisBoxActive || showTurtle) && (
+        <div className="border-t border-outline-subtle bg-white flex justify-center">
+          <div className="w-full max-w-[380px]">
+            <TurtleCanvas commands={isThisBoxActive ? st.turtleCommands : []} />
           </div>
         </div>
+      )}
 
-        <div className={`${needsTurtle ? "lg:col-span-5" : "md:col-span-5"} bg-[#0B1220] text-[#E6EDF7] p-3 flex flex-col gap-2.5`}>
-          <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-            <span>Output</span>
-            {st.pythonVersion && <span>Python {st.pythonVersion}</span>}
-          </div>
-
-          {needsTurtle && (
-            <div className="rounded-xl overflow-hidden border border-slate-700 bg-white">
-              <TurtleCanvas commands={isThisBoxActive ? st.turtleCommands : []} />
-            </div>
-          )}
-
+      <div>
+        <div className="bg-code-bg text-slate-100 px-4 py-3 flex flex-col gap-2.5">
           {isThisBoxActive && st.status === "waiting-input" && (
             <form
               onSubmit={(e) => {
@@ -202,31 +237,42 @@ export function InlinePythonBox({
                 type="text"
                 value={localInput}
                 onChange={(e) => setLocalInput(e.target.value)}
-                placeholder={st.inputPrompt || "Type input and press Enter..."}
-                className="flex-1 min-h-[38px] px-2.5 rounded-lg bg-slate-800 border border-teal-400 text-sm text-white font-mono"
+                aria-label={st.inputPrompt || "Type your input"}
+                placeholder={st.inputPrompt || "Type here, then press Enter"}
+                className="flex-1 min-h-[44px] px-2.5 rounded-lg bg-white/10 border border-chalk-dim text-sm text-white font-mono"
                 autoFocus
               />
               <button
                 type="submit"
-                className="px-3 rounded-lg bg-teal-600 text-white text-xs font-extrabold cursor-pointer"
+                className="px-3 rounded-lg min-h-[44px] bg-chalk-yellow text-[#1d2a12] text-sm font-extrabold cursor-pointer"
               >
                 Send
               </button>
             </form>
           )}
 
-          <pre className="font-mono text-xs sm:text-sm whitespace-pre-wrap break-words flex-1 min-h-[76px] max-h-[220px] overflow-y-auto text-emerald-300">
-            {isThisBoxActive && st.stdout
-              ? st.stdout
-              : "Press Run Python to see the output here."}
+          <pre className="font-mono text-base whitespace-pre-wrap break-words max-h-[300px] overflow-y-auto" aria-live="polite">
+            {isThisBoxActive && st.stdout ? (
+              st.stdout
+            ) : (
+              <span className="text-chalk-dim">
+                {isThisBoxActive && st.status === "waiting-input"
+                  ? "Python is waiting for you to type."
+                  : isThisBoxActive && st.status === "running"
+                    ? "Running..."
+                    : isThisBoxActive && st.status === "ready"
+                      ? drew ? "The drawing is finished." : "Nothing printed."
+                      : "Press Run to see what Python says."}
+              </span>
+            )}
           </pre>
 
           {isThisBoxActive && st.error && (
-            <div className="p-2.5 rounded-xl bg-rose-950/90 border border-rose-500/70 text-xs space-y-1">
+            <div className="p-2.5 rounded-xl bg-rose-950/90 border border-rose-500/70 text-sm space-y-1">
               <p className="font-extrabold text-rose-200">
-                Pip says: {st.error.friendlyMessage}
+                {st.error.friendlyMessage}
               </p>
-              <p className="font-mono text-[11px] text-rose-300/90 break-words">
+              <p className="font-mono text-sm text-rose-300/90 break-words">
                 {st.error.errorType}
                 {st.error.lineNumber ? ` (line ${st.error.lineNumber})` : ""}
               </p>
@@ -234,17 +280,17 @@ export function InlinePythonBox({
           )}
 
           {isThisBoxActive && st.methodFeedback && (
-            <div className="p-2.5 rounded-xl bg-amber-950/90 border border-amber-400/70 text-xs font-bold text-amber-100">
-              Pip says: {st.methodFeedback}
+            <div className="p-2.5 rounded-xl bg-amber-950/90 border border-amber-400/70 text-sm font-bold text-amber-100">
+              {st.methodFeedback}
             </div>
           )}
 
           {isThisBoxActive && st.testResults && st.testResults.length > 0 && (
-            <div className="space-y-1.5 pt-1 border-t border-slate-800">
+            <div className="space-y-1.5 pt-1 border-t border-white/15">
               {st.testResults.map((tr) => (
                 <div
                   key={tr.index}
-                  className="flex items-center justify-between text-xs font-bold"
+                  className="flex items-center justify-between text-sm font-bold"
                 >
                   <span className="text-slate-300">
                     {tr.hidden ? `Hidden test ${tr.index + 1}` : `Test ${tr.index + 1}`}

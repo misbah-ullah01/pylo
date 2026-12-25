@@ -10,7 +10,6 @@ import {
   EyeOff,
   KeyRound,
   Mail,
-  Sparkles,
   User,
   Users,
 } from "lucide-react";
@@ -107,10 +106,6 @@ function SignUpFormInner() {
           animate
         />
         <div>
-          <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-primary mb-1">
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-            Grades 6–8 • Beginners Welcome
-          </p>
           <h1 className="font-display font-extrabold text-2xl sm:text-3xl">
             {mode === "signup" ? "Create Your Free Account" : "Sign In to Pylo"}
           </h1>
@@ -121,7 +116,7 @@ function SignUpFormInner() {
       <div
         role="tablist"
         aria-label="Account mode"
-        className="grid grid-cols-2 gap-1.5 p-1.5 rounded-full bg-surface-alt border-2 border-outline"
+        className="grid grid-cols-2 gap-1.5 p-1.5 rounded-full bg-surface-alt border border-outline"
       >
         <button
           type="button"
@@ -133,7 +128,7 @@ function SignUpFormInner() {
           }}
           className={`min-h-[44px] rounded-full font-display font-extrabold text-sm cursor-pointer transition-all ${
             mode === "login"
-              ? "bg-primary text-primary-fg border-2 border-outline shadow-xs"
+              ? "bg-primary text-primary-fg border border-outline shadow-xs"
               : "text-ink hover:bg-surface border-2 border-transparent"
           }`}
         >
@@ -149,7 +144,7 @@ function SignUpFormInner() {
           }}
           className={`min-h-[44px] rounded-full font-display font-extrabold text-sm cursor-pointer transition-all ${
             mode === "signup"
-              ? "bg-primary text-primary-fg border-2 border-outline shadow-xs"
+              ? "bg-primary text-primary-fg border border-outline shadow-xs"
               : "text-ink hover:bg-surface border-2 border-transparent"
           }`}
         >
@@ -219,7 +214,7 @@ function SignUpFormInner() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Ayesha or Bilal"
-                  className="w-full min-h-[48px] pl-10 pr-4 rounded-xl bg-surface-alt border-2 border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full min-h-[48px] pl-10 pr-4 rounded-xl bg-surface-alt border border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
             </div>
@@ -250,7 +245,7 @@ function SignUpFormInner() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="e.g. ayesha_coder"
-                  className="w-full min-h-[48px] pl-10 pr-4 rounded-xl bg-surface-alt border-2 border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full min-h-[48px] pl-10 pr-4 rounded-xl bg-surface-alt border border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
             </div>
@@ -275,7 +270,7 @@ function SignUpFormInner() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@example.com"
-                  className="w-full min-h-[48px] pl-10 pr-4 rounded-xl bg-surface-alt border-2 border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full min-h-[48px] pl-10 pr-4 rounded-xl bg-surface-alt border border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
             </div>
@@ -303,7 +298,7 @@ function SignUpFormInner() {
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 placeholder="you@example.com or ayesha_coder"
-                className="w-full min-h-[48px] pl-10 pr-4 rounded-xl bg-surface-alt border-2 border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full min-h-[48px] pl-10 pr-4 rounded-xl bg-surface-alt border border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
           </div>
@@ -337,13 +332,13 @@ function SignUpFormInner() {
                   ? "At least 8 characters"
                   : "Enter your password"
               }
-              className="w-full min-h-[48px] pl-10 pr-12 rounded-xl bg-surface-alt border-2 border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full min-h-[48px] pl-10 pr-12 rounded-xl bg-surface-alt border border-outline text-base font-bold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
             />
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-ink-muted hover:text-ink cursor-pointer"
+              className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-ink-muted hover:text-ink cursor-pointer"
             >
               {showPassword ? (
                 <EyeOff className="w-4 h-4" />
@@ -378,7 +373,7 @@ function SignUpFormInner() {
                     }`}
                   >
                     <ChildAvatar avatarId={opt.id} size={38} />
-                    <span className="text-[11px] font-extrabold leading-tight">
+                    <span className="text-xs font-extrabold leading-tight">
                       {opt.label.split(" ")[0]}
                     </span>
                   </button>
@@ -441,7 +436,7 @@ function SignUpFormInner() {
 
       <p className="text-xs font-semibold text-ink-muted text-center">
         100% free, ad-free, and safe. Read our{" "}
-        <Link href="/privacy" className="text-primary underline font-bold">
+        <Link href="/privacy" className="inline-flex items-center min-h-[44px] text-primary underline font-bold">
           Privacy Notice
         </Link>
         .

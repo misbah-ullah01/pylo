@@ -1,4 +1,8 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { LESSONS_BY_ID, LESSON_SEQUENCE } from "../../src/data/curriculum";
+import type { LessonData } from "../../src/data/curriculumTypes";
+import { LECTURES } from "../../src/data/lectures";
+import { solutionsFor } from "../unit/modelSolutions";
 
 // Pyodide loads ~10MB wasm from jsDelivr on first boot, so give Phase 2 tests generous timeout
 test.setTimeout(90000);
@@ -34,13 +38,12 @@ test("Studio: crossOriginIsolated, turtle drawing, fresh namespace, input(), inf
 
   await waitForPyodideReady(page);
 
-  // Switch to Python Code tab (Blocks + Live Python is now the default tab!)
-  await page.getByRole("tab", { name: "Python Code" }).click();
+  await page.getByRole("button", { name: "Python", exact: true }).click();
 
   // 2. Starter turtle square draws 4 lines and prints output
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByTestId("console-stdout")).toContainText(
-    "Garden bed ready!",
+    "Square ready!",
     { timeout: 15000 },
   );
   await expect(page.getByTestId("turtle-line")).toHaveCount(4);
@@ -125,86 +128,144 @@ test("Studio: crossOriginIsolated, turtle drawing, fresh namespace, input(), inf
   expect(parsed.expiresAt - parsed.updatedAt).toBe(30 * 24 * 60 * 60 * 1000);
 });
 
-test("Studio Blocks: Blockly workspace is default tab, generates live Python, and runs turtle drawing", async ({
+test("Studio Blocks: blocks open first, show their Python, run, and carry over to Python and back", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/studio", { waitUntil: "domcontentloaded" });
   await waitForPyodideReady(page);
 
-  // Blocks + Live Python is already open by default!
   await expect(page.getByTestId("blockly-workspace")).toBeVisible();
 
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByTestId("console-stdout")).toContainText(
-    "Square garden ready!",
+    "Square ready!",
     { timeout: 15000 },
   );
   await expect(page.getByTestId("turtle-line")).toHaveCount(4);
 
-  // Separate Python Code tab shows the live generated Python from Blocks
-  await page.getByRole("tab", { name: "Python Code" }).click();
-  await expect(page.getByTestId("blockly-live-python")).toContainText(
-    "turtle.forward(70)",
-  );
+  await expect(page.getByTestId("blockly-live-python")).toContainText("turtle.forward(70)");
+
+  // An example opens as blocks, and the same program follows into Python and back.
+  await page.getByLabel("Open an example").selectOption("Guess the number");
+  await expect(page.getByTestId("blockly-live-python")).toContainText("if guess == 7:");
+  const switchTo = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await switchTo("Python");
+  const editor = page.locator('[data-testid="codemirror-editor"] .cm-content');
+  await expect(editor).toContainText("if guess == 7:");
+  await setCodeMirrorValue(page, 'print("typed by me")\n');
+  await switchTo("Blocks");
+  await expect(page.getByTestId("blockly-live-python")).toHaveText('print("typed by me")');
+
+  // Code with a mistake stays in Python, with a reason.
+  await switchTo("Python");
+  await setCodeMirrorValue(page, 'print("oops)\n');
+  await switchTo("Blocks");
+  await expect(page.getByText(/can't be shown as blocks/)).toBeVisible();
+  await expect(editor).toContainText('print("oops)');
 });
 
-test("Curriculum & Map Replay: fresh visitor starts at 0 stars, completes Lesson 1 to unlock Lesson 2, and can replay Lesson 1", async ({
+async function answerCorrectly(page: Page, questions: LessonData["investigateQuestions"]) {
+  for (const q of questions) {
+    const label = q.options[q.correctIndex].label;
+    const prompt = q.prompt.replace(/^(Review( \([^)]*\))?|Warm-up Check):\s*/, "");
+    await page
+      .getByRole("group", { name: prompt })
+      .getByRole("button")
+      .filter({ has: page.getByText(label, { exact: true }) })
+      .click();
+  }
+}
+
+async function solve(page: Page, editor: string, code: string) {
+  const box = page.getByRole("textbox", { name: editor });
+  await box.click();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.insertText(code);
+}
+
+test("Course: a visitor learns, predicts and investigates lesson 1, which opens lesson 2", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1366, height: 768 });
-
-  // 1. Fresh visitor on /map starts with 0 stars, 0-day streak, 0 freezes
+  test.setTimeout(90_000);
+  const lesson = LESSONS_BY_ID["w01-l01"];
   await page.goto("/map", { waitUntil: "networkidle" });
   await expect(page.getByTestId("map-stars-count")).toContainText("0 Stars");
-  await expect(page.getByTestId("map-streak-count")).toContainText("0-Day Streak");
-  await expect(page.getByTestId("map-freeze-count")).toContainText("0 Freezes");
-
-  // Click unlocked Lesson 1
-  await page.getByRole("link", { name: /What Is a Program\?/i }).click();
+  const list = page.getByTestId("world-lesson-list");
+  await expect(list.getByRole("link")).toHaveCount(1);
+  await list.getByRole("link").click();
   await expect(page).toHaveURL(/\/lesson\/w01-l01/);
 
-  // Story, real-life analogy & Mini Theory visible
-  await expect(page.getByText("Meet Robo-Pip in Robot Village!")).toBeVisible();
-  await expect(page.getByText("How Computers Think (Mini Theory)")).toBeVisible();
+  // Learn: open every part of the lecture.
+  await expect(page.getByRole("heading", { name: LECTURES[lesson.id].question })).toBeVisible();
+  for (const scene of LECTURES[lesson.id].scenes) {
+    if (scene.check) {
+      await answerCorrectly(page, [
+        {
+          prompt: scene.check.q,
+          options: scene.check.options.map(([label, explanation]) => ({ label, explanation })),
+          correctIndex: scene.check.answer,
+        },
+      ]);
+    }
+    if (scene.title === "Build your first program with blocks") {
+      await expect(page.getByTestId("blockly-workspace")).toBeVisible({ timeout: 20_000 });
+      await page.getByRole("button", { name: "Run", exact: true }).click({ timeout: 60_000 });
+      await expect(page.locator("pre").filter({ hasText: /^Salam!\s+I am Pip\s*$/ })).toBeVisible({ timeout: 20_000 });
+    }
+    await page.getByRole("button", { name: "Carry on" }).click();
+  }
+  await expect(page.getByRole("heading", { name: "What to remember" })).toBeVisible();
 
-  // Play the Robot Maze Game (starter has 1 forward; add 2 more to walk 3 tiles to flag)
-  await page.getByRole("button", { name: /Next: 2\. Robot Game/i }).click();
-  await expect(page.getByTestId("robot-maze-game")).toBeVisible();
-  await page.getByRole("button", { name: "Step Forward" }).click();
-  await page.getByRole("button", { name: "Step Forward" }).click();
-  await page.getByRole("button", { name: "Run Robot" }).click();
-  await expect(page.getByTestId("robot-maze-status")).toContainText(
-    "reached the flag",
-    { timeout: 10000 },
-  );
+  const steps = page.getByRole("navigation", { name: "Lesson contents" });
+  await steps.getByRole("button", { name: "Predict" }).click();
+  await answerCorrectly(page, [lesson.predict]);
+  await page.getByRole("region", { name: "Predict" }).getByRole("button", { name: "Run", exact: true }).click({ timeout: 60_000 });
 
-  // Predict Puzzle
-  await page.getByRole("button", { name: /Next: 3\. Predict/i }).click();
-  await page.getByRole("button", { name: "3 Step Forward blocks" }).click();
-  await expect(page.getByText(/1 tile \+ 1 tile \+ 1 tile/i)).toBeVisible();
+  await steps.getByRole("button", { name: "Investigate" }).click({ timeout: 30_000 });
+  await answerCorrectly(page, [...lesson.investigateQuestions, ...lesson.reviewQuestions]);
+  await expect(page.getByRole("link", { name: /Next lesson/ })).toBeVisible();
 
-  // Recall Quiz
-  await page.getByRole("button", { name: /Next: 4\. Quick Quiz/i }).click();
-  await page
-    .getByRole("button", { name: "A list of clear steps in the right order" })
-    .click();
-  await page
-    .getByRole("button", { name: "The exact order in which steps run" })
-    .click();
-  await page
-    .getByRole("button", { name: "Because order matters in a sequence" })
-    .click();
-  await expect(page.getByText("Score: 3 / 3 correct!")).toBeVisible();
-
-  // Return to /map -> now shows 3 Stars, 1-Day Streak, Lesson 1 replayable, Lesson 2 unlocked!
   await page.goto("/map", { waitUntil: "networkidle" });
-  await expect(page.getByTestId("map-stars-count")).toContainText("3 Stars");
-  await expect(page.getByTestId("map-streak-count")).toContainText("1-Day Streak");
-  await expect(
-    page.getByRole("link", { name: /What Is a Program\?/i }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: /Turning Corners Around the Well/i }),
-  ).toBeVisible();
+  await expect(page.getByTestId("map-stars-count")).toContainText("1 Star");
+  await expect(list.getByRole("link")).toHaveCount(2);
 });
+
+for (const id of ["w07-l02", "w09-l03"]) {
+  test(`Course: ${id} can be finished for three stars with real Python`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const lesson = LESSONS_BY_ID[id];
+    const [first, second, make] = solutionsFor(lesson);
+    const before = LESSON_SEQUENCE.slice(0, LESSON_SEQUENCE.indexOf(id));
+    await page.addInitScript((done) => {
+      if (!localStorage.getItem("pylo:visitor-progress:v2")) {
+        localStorage.setItem("pylo:visitor-progress:v2", JSON.stringify({ completed: done }));
+      }
+    }, Object.fromEntries(before.map((b) => [b, 3])));
+    await page.goto(`/lesson/${id}`, { waitUntil: "networkidle" });
+
+    const steps = page.getByRole("navigation", { name: "Lesson contents" });
+    await steps.getByRole("button", { name: "Predict" }).click();
+    await answerCorrectly(page, [lesson.predict]);
+    await page.getByRole("button", { name: "Run", exact: true }).click({ timeout: 60_000 });
+    await steps.getByRole("button", { name: "Investigate" }).click({ timeout: 30_000 });
+    await answerCorrectly(page, [...lesson.investigateQuestions, ...lesson.reviewQuestions]);
+
+    await steps.getByRole("button", { name: "Modify" }).click();
+    const check = page.getByRole("button", { name: "Check my answer" });
+    // The second change appears once the first one is right.
+    await expect(check).toHaveCount(1);
+    await solve(page, "First change", first);
+    await check.nth(0).click();
+    await expect(page.getByText("Done", { exact: true })).toHaveCount(1, { timeout: 20_000 });
+    await solve(page, "Second change", second);
+    await check.nth(1).click();
+
+    await steps.getByRole("button", { name: "Make" }).click({ timeout: 20_000 });
+    await solve(page, "Your program", make);
+    await expect(page.getByLabel(lesson.makeTask.explainPrompt)).toHaveCount(0);
+    await check.click();
+    await page.getByLabel(lesson.makeTask.explainPrompt).fill("The loop repeats the same steps for me.");
+    await expect(page.getByText("That is all three stars.")).toBeVisible({ timeout: 20_000 });
+  });
+}

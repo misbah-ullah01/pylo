@@ -42,7 +42,7 @@ export function TurtleCanvas({ commands }: TurtleCanvasProps) {
   const svgRotation = -turtlePos.angle;
 
   return (
-    <div className="rounded-[var(--radius-md)] bg-surface-alt border-[2.5px] border-outline p-3 flex items-center justify-center">
+    <div className="rounded-[var(--radius-md)] bg-surface-alt border border-outline p-3 flex items-center justify-center">
       <svg
         width="100%"
         height="240"

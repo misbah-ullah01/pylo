@@ -22,15 +22,15 @@ import {
 import { tags } from "@lezer/highlight";
 import { python } from "@codemirror/lang-python";
 
-const pyloDarkHighlightStyle = HighlightStyle.define([
-  { tag: [tags.keyword, tags.controlKeyword, tags.moduleKeyword], color: "#c4b5fd", fontWeight: "700" },
-  { tag: [tags.string, tags.special(tags.string)], color: "#86efac" },
-  { tag: [tags.number, tags.bool, tags.null], color: "#fdba74" },
-  { tag: [tags.comment], color: "#94a3b8", fontStyle: "italic" },
-  { tag: [tags.function(tags.variableName), tags.definition(tags.variableName)], color: "#7dd3fc" },
-  { tag: [tags.variableName, tags.propertyName], color: "#f8fafc" },
-  { tag: [tags.operator, tags.punctuation, tags.bracket], color: "#e2e8f0" },
-  { tag: [tags.className, tags.typeName], color: "#fde047" },
+const pyloHighlightStyle = HighlightStyle.define([
+  { tag: [tags.keyword, tags.controlKeyword, tags.moduleKeyword], color: "var(--code-keyword)", fontWeight: "700" },
+  { tag: [tags.string, tags.special(tags.string)], color: "var(--code-string)" },
+  { tag: [tags.number, tags.bool, tags.null], color: "var(--code-number)" },
+  { tag: [tags.comment], color: "var(--code-comment)", fontStyle: "italic" },
+  { tag: [tags.function(tags.variableName), tags.definition(tags.variableName)], color: "var(--code-name)" },
+  { tag: [tags.variableName, tags.propertyName], color: "var(--code-ink)" },
+  { tag: [tags.operator, tags.punctuation, tags.bracket], color: "var(--code-ink)" },
+  { tag: [tags.className, tags.typeName], color: "var(--code-name)" },
 ]);
 
 const setErrorLineEffect = StateEffect.define<number | null>();
@@ -64,28 +64,28 @@ const errorLineField = StateField.define<DecorationSet>({
 const pyloEditorTheme = EditorView.theme(
   {
     "&": {
-      backgroundColor: "#141c2f",
-      color: "#f8fafc",
-      fontSize: "15px",
-      minHeight: "220px",
+      backgroundColor: "var(--bg-surface)",
+      color: "var(--code-ink)",
+      fontSize: "17px",
     },
     ".cm-content": {
       fontFamily: "var(--font-mono)",
       padding: "14px 0",
-      caretColor: "#2dd4bf",
+      lineHeight: "1.65",
+      caretColor: "var(--code-ink)",
     },
     ".cm-gutters": {
-      backgroundColor: "#0e1525",
-      color: "#94a3b8",
-      borderRight: "1px solid #263352",
+      backgroundColor: "var(--bg-surface)",
+      color: "var(--code-gutter)",
+      borderRight: "1px solid var(--border-subtle)",
       paddingRight: "6px",
     },
     ".cm-activeLineGutter": {
-      backgroundColor: "#1d2a44",
-      color: "#f8fafc",
+      backgroundColor: "var(--code-active)",
+      color: "var(--code-ink)",
     },
     ".cm-activeLine": {
-      backgroundColor: "rgba(45, 212, 191, 0.08)",
+      backgroundColor: "color-mix(in srgb, var(--code-active) 60%, transparent)",
     },
     ".cm-pylo-error-line": {
       backgroundColor: "rgba(248, 113, 113, 0.25) !important",
@@ -95,11 +95,10 @@ const pyloEditorTheme = EditorView.theme(
       backgroundColor: "rgba(45, 212, 191, 0.28) !important",
     },
     "&.cm-focused .cm-cursor": {
-      borderLeftColor: "#2dd4bf",
+      borderLeftColor: "var(--code-ink)",
       borderLeftWidth: "2px",
     },
   },
-  { dark: true },
 );
 
 interface CodeEditorProps {
@@ -139,9 +138,10 @@ export function CodeEditor({
         highlightActiveLine(),
         keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
         python(),
-        syntaxHighlighting(pyloDarkHighlightStyle),
+        syntaxHighlighting(pyloHighlightStyle),
         errorLineField,
         pyloEditorTheme,
+        EditorView.lineWrapping,
         EditorState.readOnly.of(readOnly),
         EditorView.contentAttributes.of({ "aria-label": ariaLabel }),
         EditorView.updateListener.of((update) => {
@@ -190,7 +190,7 @@ export function CodeEditor({
     <div
       ref={hostRef}
       style={{ minHeight }}
-      className="w-full overflow-x-auto bg-[#141c2f]"
+      className="w-full overflow-x-auto bg-surface"
       data-testid="codemirror-editor"
     />
   );

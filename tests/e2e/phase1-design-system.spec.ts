@@ -6,8 +6,12 @@ import path from "node:path";
 const SCREENS = [
   { name: "design-kit", route: "/" },
   { name: "world-map", route: "/map" },
-  { name: "lesson", route: "/lesson/sample" },
+  { name: "dashboard", route: "/dashboard" },
+  { name: "placement", route: "/placement" },
+  { name: "signup", route: "/signup" },
+  { name: "lesson", route: "/lesson/w01-l01" },
   { name: "playground", route: "/studio" },
+  { name: "look-it-up", route: "/lookup" },
   { name: "parent-dashboard", route: "/parent" },
 ] as const;
 
@@ -115,20 +119,22 @@ for (const theme of THEMES) {
   }
 }
 
-test("interactive components: Dialog, Tabs, ThemeToggle work via UI", async ({
+test("interactive components: board, code view switch, ThemeToggle work via UI", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/", { waitUntil: "networkidle" });
 
-  // Welcome Dialog opens automatically for logged-out visitors and closes with Escape (Preview Dialog button removed per B6)
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toBeHidden();
+  // The board answers a guess
+  await page.getByRole("button", { name: "55", exact: true }).click();
+  await expect(page.getByText(/joins text end to end/i)).toBeVisible();
 
-  // Switch Tabs
-  await page.getByRole("tab", { name: "PRIMM & Stars" }).click();
-  await expect(page.getByText(/Predict first/i)).toBeVisible();
+  // Blocks or Python, in the playground
+  await page.goto("/studio", { waitUntil: "networkidle" });
+  const python = page.getByRole("button", { name: "Python", exact: true });
+  await python.click();
+  await expect(python).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("codemirror-editor")).toBeVisible();
 
   // Toggle theme
   const html = page.locator("html");

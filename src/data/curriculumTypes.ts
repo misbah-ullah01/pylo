@@ -143,6 +143,12 @@ export interface LessonData {
   hints: [string, string, string];
 }
 
+/** A lesson as written. Where it sits in the course is worked out in curriculum.ts. */
+export type RawLesson = Omit<
+  LessonData,
+  "worldId" | "worldNumber" | "worldTitle" | "orderLabel" | "nextLessonId"
+>;
+
 export interface WorldCurriculum {
   id: string;
   number: number;

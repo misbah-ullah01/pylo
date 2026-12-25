@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import {
   LESSONS_BY_ID,
-  getWorldNumberForLesson,
   isLessonUnlocked,
 } from "@/data/curriculum";
 import {
@@ -812,13 +811,8 @@ export async function recordUserProgress(
   }
 
   const canPreviewAll = currState.role === "admin" || currState.role === "parent";
-  const unlockedByPlacement =
-    getWorldNumberForLesson(lessonId) <= currState.placementWorld &&
-    lessonId.endsWith("-l01");
-
   if (
     !canPreviewAll &&
-    !unlockedByPlacement &&
     !isLessonUnlocked(lessonId, currState.completed, currState.placementWorld)
   ) {
     return {

@@ -3,14 +3,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  BookOpen,
   KeyRound,
   MessageCircle,
   Plus,
   RefreshCw,
   ShieldAlert,
   Star,
-  Users,
 } from "lucide-react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { AppHeader } from "@/components/ui/AppHeader";
@@ -185,7 +183,7 @@ export default function ParentControlPanelPage() {
                 <Button variant="primary">Create Parent Account</Button>
               </Link>
               <Link href="/dashboard">
-                <Button variant="secondary">Back to Dashboard</Button>
+                <Button variant="secondary">Back to my progress</Button>
               </Link>
             </div>
           </Card>
@@ -200,27 +198,19 @@ export default function ParentControlPanelPage() {
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
         <section className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-primary flex items-center gap-1.5">
-              <Users className="w-4 h-4" />
-              Separate Parent Control Panel • {user.email}
-            </p>
             <h1 className="font-display font-extrabold text-3xl sm:text-4xl">
               Family Learning Reports
             </h1>
+            <p className="text-ink-muted">Signed in as {user.email}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/map">
-              <Button variant="secondary">
-                <BookOpen className="w-4 h-4" />
-                Preview All 13 Worlds (66 Lessons)
-              </Button>
-            </Link>
             <Button variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="w-4 h-4" />
               Register Child
             </Button>
             <Button
               variant="secondary"
+              aria-label="Refresh reports"
               onClick={() => void loadChildren()}
               disabled={loadingData}
             >
@@ -299,7 +289,7 @@ export default function ParentControlPanelPage() {
 
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="p-2.5 rounded-xl bg-surface-alt border border-outline-subtle">
-                    <p className="text-[11px] font-extrabold uppercase text-ink-muted">
+                    <p className="text-xs font-extrabold uppercase text-ink-muted">
                       Lessons
                     </p>
                     <p className="font-display font-extrabold text-lg">
@@ -307,7 +297,7 @@ export default function ParentControlPanelPage() {
                     </p>
                   </div>
                   <div className="p-2.5 rounded-xl bg-surface-alt border border-outline-subtle">
-                    <p className="text-[11px] font-extrabold uppercase text-ink-muted">
+                    <p className="text-xs font-extrabold uppercase text-ink-muted">
                       Stars
                     </p>
                     <p className="font-display font-extrabold text-lg inline-flex items-center gap-1 justify-center">
@@ -316,7 +306,7 @@ export default function ParentControlPanelPage() {
                     </p>
                   </div>
                   <div className="p-2.5 rounded-xl bg-surface-alt border border-outline-subtle">
-                    <p className="text-[11px] font-extrabold uppercase text-ink-muted">
+                    <p className="text-xs font-extrabold uppercase text-ink-muted">
                       Active Days
                     </p>
                     <p className="font-display font-extrabold text-lg">
@@ -326,7 +316,7 @@ export default function ParentControlPanelPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
+                  <p className="text-xs font-extrabold text-ink-muted">
                     Recent Skills Practised
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -370,7 +360,7 @@ export default function ParentControlPanelPage() {
                 value={childName}
                 onChange={(e) => setChildName(e.target.value)}
                 placeholder="e.g. Hamza"
-                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-alt border-2 border-outline text-sm font-bold"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-alt border border-outline text-sm font-bold"
               />
             </div>
 
@@ -388,7 +378,7 @@ export default function ParentControlPanelPage() {
                 value={childUsername}
                 onChange={(e) => setChildUsername(e.target.value)}
                 placeholder="e.g. hamza_dev01"
-                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-alt border-2 border-outline text-sm font-bold"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-alt border border-outline text-sm font-bold"
               />
             </div>
 
@@ -403,7 +393,7 @@ export default function ParentControlPanelPage() {
                 value={childEmail}
                 onChange={(e) => setChildEmail(e.target.value)}
                 placeholder="e.g. hamza@family.example.com"
-                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-alt border-2 border-outline text-sm font-bold"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-alt border border-outline text-sm font-bold"
               />
             </div>
 
@@ -420,7 +410,7 @@ export default function ParentControlPanelPage() {
                 value={childPassword}
                 onChange={(e) => setChildPassword(e.target.value)}
                 placeholder="At least 8 characters"
-                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-alt border-2 border-outline text-sm font-bold"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-alt border border-outline text-sm font-bold"
               />
             </div>
 
@@ -486,13 +476,14 @@ export default function ParentControlPanelPage() {
               </p>
               <input
                 type="password"
+                aria-label="New password"
                 required
                 minLength={8}
                 maxLength={128}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="New password (min 8 chars)"
-                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-alt border-2 border-outline text-sm font-bold"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-alt border border-outline text-sm font-bold"
               />
               <div className="flex justify-end gap-2">
                 <Button

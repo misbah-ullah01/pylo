@@ -1,32 +1,22 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Bot,
-  CheckCircle2,
-  Eye,
-  Lightbulb,
-  Lock,
-  Play,
-  Sparkles,
-  Volume2,
-  VolumeX,
-  Wrench,
-  XCircle,
-} from "lucide-react";
+import { ArrowRight, Check, Lightbulb, Lock, Volume2, VolumeX } from "lucide-react";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { PipMascot } from "@/components/ui/PipMascot";
 import { ProgressStars } from "@/components/ui/ProgressStars";
+import { linkPlain, linkSolid } from "@/components/ui/linkStyles";
+import { ChoiceQuestion } from "@/components/lesson/ChoiceQuestion";
 import {
   InlinePythonBox,
   type SharedRunnerHandle,
 } from "@/components/lesson/InlinePythonBox";
+import { LessonContents } from "@/components/lesson/LessonContents";
+import { ProgramPicture } from "@/components/lesson/ProgramPicture";
+import { LectureView } from "@/components/lesson/LectureView";
 import { RobotMazeGame } from "@/components/lesson/RobotMazeGame";
+import { plainText } from "@/components/lesson/RichText";
 import {
   CastleGuardGame,
   CatchTheBotGame,
@@ -36,9 +26,13 @@ import {
   TrainPipsEyesGame,
 } from "@/components/lesson/PrimmGames";
 import {
+  LESSONS_BY_ID,
+  LESSON_SEQUENCE,
   type LessonData,
   isLessonUnlocked,
 } from "@/data/curriculum";
+import type { Lecture } from "@/data/lectureTypes";
+import { blocksFor } from "@/lib/blocks/groups";
 import { usePyodideRunner } from "@/lib/playground/usePyodideRunner";
 import {
   createEmptyLearningState,
@@ -47,7 +41,47 @@ import {
   type ChildLearningState,
 } from "@/lib/progress/localProgress";
 
-export function LessonPlayer({ lesson }: { lesson: LessonData }) {
+type StepId = "learn" | "predict" | "investigate" | "modify" | "make" | "bot";
+
+/** Each step tells the learner why they are being asked to do it. */
+const STEP_INFO: Record<StepId, { label: string; title: string; why: string }> = {
+  learn: { label: "Learn", title: "", why: "" },
+  predict: {
+    label: "Predict",
+    title: "What will this program do?",
+    why: "Read the code and take a guess. A wrong guess costs nothing.",
+  },
+  investigate: {
+    label: "Investigate",
+    title: "Look inside, one line at a time",
+    why: "Press Next line and watch what Python does with each one.",
+  },
+  modify: {
+    label: "Modify",
+    title: "Change a program that already works",
+    why: "Small changes are the safest way to start. Change it, then check your answer.",
+  },
+  make: {
+    label: "Make",
+    title: "Now write your own",
+    why: "You know enough to do this. Take a hint whenever you want one.",
+  },
+  bot: {
+    label: "Check the bot",
+    title: "Would you trust this code?",
+    why: "A robot helper wrote it. Sometimes it is right, and sometimes it is not.",
+  },
+};
+
+const STEP_ORDER = Object.keys(STEP_INFO) as StepId[];
+
+export function LessonPlayer({
+  lesson,
+  lecture,
+}: {
+  lesson: LessonData;
+  lecture: Lecture;
+}) {
   const {
     state: pyState,
     runCode,
@@ -97,6 +131,11 @@ export function LessonPlayer({ lesson }: { lesson: LessonData }) {
   const [botChecked, setBotChecked] = useState(false);
   const [hintLevel, setHintLevel] = useState(0); // 0..3 progressive hints
   const [speaking, setSpeaking] = useState(false);
+  const [step, setStep] = useState<StepId>("learn");
+  // Steps stay mounted once opened, so typed code survives moving between them.
+  const [opened, setOpened] = useState<StepId[]>(["learn"]);
+  const [sceneIndex, setSceneIndex] = useState(0);
+  const topRef = useRef<HTMLDivElement | null>(null);
 
   // Reset stage state when switching lessons
   useEffect(() => {
@@ -111,6 +150,9 @@ export function LessonPlayer({ lesson }: { lesson: LessonData }) {
     setExplanationText("");
     setBotChecked(false);
     setHintLevel(0);
+    setStep("learn");
+    setOpened(["learn"]);
+    setSceneIndex(0);
     setActiveBoxId(null);
     setProgressLoaded(false);
 
@@ -158,20 +200,31 @@ export function LessonPlayer({ lesson }: { lesson: LessonData }) {
       return;
     }
     window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(
-      `${lesson.title}. ${lesson.hook} Prediction question: ${lesson.predict.prompt}`,
-    );
+    const scene = lecture.scenes[sceneIndex];
+    const words =
+      step === "learn"
+        ? scene
+          ? [scene.title, ...scene.text]
+          : ["What to remember.", ...lecture.recap]
+        : step === "predict"
+          ? [lesson.predict.prompt]
+          : step === "make"
+            ? [lesson.makeTask.goal]
+            : step === "modify"
+              ? lesson.modifyTasks.map((t) => t.instruction)
+              : [STEP_INFO[step].title, STEP_INFO[step].why];
+    const utter = new SpeechSynthesisUtterance(plainText(words.join(" ")));
     utter.lang = "en-US";
     utter.rate = 0.96;
     utter.onend = () => setSpeaking(false);
     utter.onerror = () => setSpeaking(false);
     setSpeaking(true);
     window.speechSynthesis.speak(utter);
-  }, [lesson.title, lesson.hook, lesson.predict.prompt, speaking]);
+  }, [lesson, lecture, sceneIndex, step, speaking]);
 
   const savedStars = (learning.completed[lesson.id] ?? 0) as 0 | 1 | 2 | 3;
 
-  // PRIMM gate rules (B11 & B12): Predict MUST happen before Run unlocks!
+  // Predict must happen before Run unlocks (plan B11 and B12).
   const hasPredicted = predictedIdx !== null;
   const investigateAllCorrect =
     lesson.investigateQuestions.every(
@@ -185,8 +238,10 @@ export function LessonPlayer({ lesson }: { lesson: LessonData }) {
   // ★   = Predict + Run + Investigate completed
   // ★★  = Both Modify tasks completed
   // ★★★ = Make completed AND child explains one line (>= 10 chars)
-  const star1Done = hasPredicted && ranExample && investigateAllCorrect;
-  const star2Done = star1Done && mod1Passed && mod2Passed;
+  // Stars already saved keep their steps open when the learner comes back.
+  const star1Done =
+    savedStars >= 1 || (hasPredicted && ranExample && investigateAllCorrect);
+  const star2Done = savedStars >= 2 || (star1Done && mod1Passed && mod2Passed);
   const star3Done =
     star2Done && makePassed && explanationText.trim().length >= 10;
 
@@ -236,28 +291,56 @@ export function LessonPlayer({ lesson }: { lesson: LessonData }) {
       learning.placementWorld ?? 1,
     );
 
-  // Smooth-scroll outline rail items
-  const outlineStages = [
-    { id: "stage-hook", label: "0. Hook", done: true, locked: false },
-    { id: "stage-predict", label: "1. Predict", done: hasPredicted, locked: false },
-    { id: "stage-run", label: "2. Run", done: ranExample, locked: !hasPredicted && !canPreviewAll },
-    { id: "stage-investigate", label: "3. Investigate", done: investigateAllCorrect, locked: !ranExample && !canPreviewAll },
-    { id: "stage-modify", label: "4. Modify", done: mod1Passed && mod2Passed, locked: !star1Done && !canPreviewAll },
-    { id: "stage-make", label: "5. Make", done: makePassed && explanationText.trim().length >= 10, locked: !star2Done && !canPreviewAll },
-    { id: "stage-bot", label: "6. Bot Check", done: botChecked, locked: !hasPredicted && !canPreviewAll },
-  ];
+  const stepState: Record<StepId, { done: boolean; locked: string | null }> = {
+    learn: { done: opened.length > 1 || savedStars > 0, locked: null },
+    predict: { done: savedStars >= 1 || (hasPredicted && ranExample), locked: null },
+    investigate: {
+      done: star1Done,
+      locked:
+        savedStars >= 1 || ranExample ? null : "Make a prediction and run the program first.",
+    },
+    modify: {
+      done: star2Done,
+      locked: star1Done ? null : "Answer all the Investigate questions correctly first.",
+    },
+    make: {
+      done: savedStars >= 3 || star3Done,
+      locked: star2Done ? null : "Finish both Modify tasks first.",
+    },
+    bot: {
+      done: botChecked,
+      locked: hasPredicted || savedStars >= 1 ? null : "Make a prediction first.",
+    },
+  };
+  const isLocked = (id: StepId) => !canPreviewAll && stepState[id].locked !== null;
 
-  // Prevent locked-flash (B20)
+  const goTo = (id: StepId) => {
+    if (isLocked(id)) return;
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+    }
+    setStep(id);
+    setOpened((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    requestAnimationFrame(() => topRef.current?.scrollIntoView({ block: "start" }));
+  };
+
+  const sampleBlocks = blocksFor(lesson, "sample");
+  const taskBlocks = blocksFor(lesson, "task");
+
+  const seqIndex = LESSON_SEQUENCE.indexOf(lesson.id);
+  const previousLesson = LESSONS_BY_ID[LESSON_SEQUENCE[seqIndex - 1]];
+  const nextLesson = lesson.nextLessonId ? LESSONS_BY_ID[lesson.nextLessonId] : undefined;
+
+  // Wait for progress so locked steps never flash open (B20).
   if (!progressLoaded) {
     return (
       <div className="min-h-screen text-ink">
-        <AppHeader />
-        <main className="max-w-4xl mx-auto px-4 py-12">
-          <Card className="animate-pulse space-y-4">
-            <div className="h-6 w-48 rounded bg-surface-alt" />
-            <div className="h-10 w-80 rounded bg-surface-alt" />
-            <div className="h-32 w-full rounded bg-surface-alt" />
-          </Card>
+        <AppHeader sticky={false} />
+        <main className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6 animate-pulse" aria-busy="true">
+          <h1 className="font-display font-bold text-xl">{lesson.title}</h1>
+          <div className="h-12 w-3/4 rounded-lg bg-surface-alt" />
+          <div className="h-48 w-full rounded-lg bg-surface-alt" />
         </main>
       </div>
     );
@@ -267,306 +350,178 @@ export function LessonPlayer({ lesson }: { lesson: LessonData }) {
     return (
       <div className="min-h-screen text-ink">
         <AppHeader />
-        <main className="max-w-xl mx-auto px-4 py-14">
-          <Card className="text-center space-y-4">
-            <Lock className="w-12 h-12 text-ink-muted mx-auto" />
-            <h1 className="text-2xl font-display font-extrabold">
-              Lesson Locked
-            </h1>
-            <p className="text-sm font-semibold text-ink-muted">
-              Finish the previous lesson (earn at least 1 star by completing Predict, Run, and Investigate) to unlock{" "}
-              <strong className="text-ink">{lesson.title}</strong>!
-            </p>
-            <div className="flex justify-center gap-3 pt-2">
-              <Link href="/map">
-                <Button variant="primary">Back to World Map</Button>
+        <main className="max-w-xl mx-auto px-4 py-16 space-y-5">
+          <Lock className="w-8 h-8 text-ink-muted" aria-hidden="true" />
+          <h1 className="text-3xl font-display font-bold">{lesson.title} is still locked</h1>
+          <p className="text-lg text-ink-muted">
+            It builds on{" "}
+            <strong className="text-ink">{previousLesson?.title ?? "the lesson before it"}</strong>.
+            Earn one star there and this lesson opens.
+          </p>
+          <div className="flex flex-wrap gap-3 pt-2">
+            {/* Only link straight to the previous lesson if the learner can open it. */}
+            {previousLesson &&
+            isLessonUnlocked(previousLesson.id, learning.completed, learning.placementWorld ?? 1) ? (
+              <Link href={`/lesson/${previousLesson.id}`} className={linkSolid}>
+                Open {previousLesson.title}
               </Link>
-              <Link href="/placement">
-                <Button variant="secondary">Find My Starting Point</Button>
+            ) : (
+              <Link href="/map" className={linkSolid}>
+                Back to the map
               </Link>
-            </div>
-          </Card>
+            )}
+            <Link href="/placement" className={linkPlain}>
+              Find my starting point
+            </Link>
+          </div>
         </main>
       </div>
     );
   }
 
+  const nextStep = STEP_ORDER[STEP_ORDER.indexOf(step) + 1] as StepId | undefined;
+
+  const panel = (id: StepId, children: React.ReactNode) =>
+    opened.includes(id) ? (
+      <section key={id} hidden={step !== id} aria-label={STEP_INFO[id].label}>
+        {id !== "learn" && (
+          <div className="mb-8 space-y-3">
+            <h1 className="font-display font-extrabold text-3xl sm:text-4xl">{STEP_INFO[id].title}</h1>
+            <p className="text-lg text-ink-muted">{STEP_INFO[id].why}</p>
+          </div>
+        )}
+        {children}
+      </section>
+    ) : null;
+
+  const hintBox = (
+    <div className="rounded-[var(--radius-lg)] border border-outline-subtle bg-surface p-5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="font-display font-bold text-lg inline-flex items-center gap-2">
+          <Lightbulb className="w-5 h-5 text-gold-text" aria-hidden="true" />
+          Hints
+        </h3>
+        {hintLevel < 3 && (
+          <Button variant="secondary" onClick={() => setHintLevel((v) => v + 1)}>
+            {hintLevel === 0 ? "Give me a hint" : "A bit more help"}
+          </Button>
+        )}
+      </div>
+      {hintLevel === 0 ? (
+        <p className="text-ink-muted">
+          Three hints, each more direct than the last. Taking one does not cost a star.
+        </p>
+      ) : (
+        <ol className="space-y-2 list-decimal pl-5">
+          {lesson.hints.slice(0, hintLevel).map((h) => (
+            <li key={h}>
+              {h.includes("\n") ? (
+                <pre className="font-mono text-base bg-code-bg text-chalk rounded-[var(--radius-md)] p-3 overflow-x-auto" tabIndex={0}>
+                  {h}
+                </pre>
+              ) : (
+                h
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+
   return (
     <div className="min-h-screen text-ink">
-      <AppHeader />
+      <AppHeader sticky={false} />
+      <div ref={topRef} />
 
-      {/* Top Slim Lesson Header Bar */}
-      <div className="border-b border-outline-subtle bg-surface/90 backdrop-blur-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              href="/map"
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-surface-alt border border-outline-subtle hover:border-outline text-xs font-extrabold"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Map
-            </Link>
-            <div className="min-w-0">
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-primary truncate">
-                {lesson.worldTitle} • {lesson.orderLabel} • {lesson.gameEngineTag}
-              </p>
-              <h1 className="text-lg sm:text-xl font-display font-extrabold truncate">
-                {lesson.title}
-              </h1>
-            </div>
-          </div>
+      <div className="max-w-[66rem] mx-auto px-4 sm:px-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12">
+        <LessonContents
+          lesson={lesson}
+          completed={learning.completed}
+          steps={STEP_ORDER.map((id) => ({
+            id,
+            label: STEP_INFO[id].label,
+            active: step === id,
+            done: stepState[id].done,
+            locked: isLocked(id) ? stepState[id].locked : null,
+          }))}
+          onStep={(id) => goTo(id as StepId)}
+          canOpen={(id) =>
+            canPreviewAll || isLessonUnlocked(id, learning.completed, learning.placementWorld ?? 1)
+          }
+        />
 
-          <div className="flex items-center gap-3">
-            {canPreviewAll && (
-              <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-info-bg border border-primary/40 text-[11px] font-extrabold text-info-text">
-                <Eye className="w-3.5 h-3.5" />
-                Full Course Preview
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={toggleReadAloud}
-              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-surface-alt border border-outline-subtle hover:border-primary text-xs font-extrabold cursor-pointer"
-              aria-label={speaking ? "Stop reading aloud" : "Read lesson aloud"}
-            >
-              {speaking ? (
-                <>
-                  <VolumeX className="w-4 h-4 text-danger" />
-                  Stop Audio
-                </>
-              ) : (
-                <>
-                  <Volume2 className="w-4 h-4 text-primary" />
-                  Read Aloud
-                </>
-              )}
-            </button>
-            <ProgressStars earned={earnedStars} size="sm" />
-          </div>
-        </div>
-      </div>
-
-      {/* Page-Style Lecture Grid: Sticky Left PRIMM Rail + Flowing Notebook Page */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Sticky Left PRIMM Outline Rail */}
-        <aside className="hidden lg:block lg:col-span-3 sticky top-20 space-y-4">
-          <Card className="!p-4 space-y-3">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-              PRIMM Lesson Flow
-            </p>
-            <nav aria-label="PRIMM stages" className="space-y-1.5">
-              {outlineStages.map((s) => (
-                <a
-                  key={s.id}
-                  href={s.locked ? undefined : `#${s.id}`}
-                  aria-disabled={s.locked}
-                  className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-extrabold border transition-colors ${
-                    s.locked
-                      ? "bg-surface-alt/50 border-transparent text-ink-muted opacity-60 cursor-not-allowed"
-                      : s.done
-                        ? "bg-success-bg/50 border-success/40 text-ink hover:border-success"
-                        : "bg-surface-alt border-outline-subtle text-ink hover:border-primary"
-                  }`}
-                >
-                  <span>{s.label}</span>
-                  {s.locked ? (
-                    <Lock className="w-3.5 h-3.5" />
-                  ) : s.done ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-success" />
-                  ) : null}
-                </a>
-              ))}
-            </nav>
-
-            <div className="pt-3 border-t border-outline-subtle space-y-1.5 text-[11px] font-bold text-ink-muted">
-              <p className="font-extrabold text-ink">How Stars Work:</p>
-              <p>★ Predict + Run + Investigate</p>
-              <p>★★ Complete both Modify tasks</p>
-              <p>★★★ Complete Make + explain 1 line</p>
-            </div>
-          </Card>
-
-          {/* 3-Level Progressive Hints Widget */}
-          <Card className="!p-4 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-primary flex items-center gap-1.5">
-                <Lightbulb className="w-4 h-4" />
-                3-Level Hints
-              </p>
-              <span className="text-[11px] font-extrabold text-ink-muted">
-                {hintLevel}/3
-              </span>
-            </div>
-            {hintLevel > 0 && (
-              <div className="space-y-2">
-                {lesson.hints.slice(0, hintLevel).map((h, i) => (
-                  <div
-                    key={i}
-                    className="p-2.5 rounded-xl bg-info-bg border border-primary/30 text-xs font-bold text-ink whitespace-pre-line"
-                  >
-                    <span className="text-[10px] uppercase tracking-wider text-primary block mb-0.5">
-                      Level {i + 1}:{" "}
-                      {i === 0 ? "Question" : i === 1 ? "Where to look" : "Partial example"}
-                    </span>
-                    {h}
-                  </div>
-                ))}
-              </div>
-            )}
-            <Button
-              variant="secondary"
-              size="md"
-              disabled={hintLevel >= 3}
-              onClick={() => setHintLevel((v) => Math.min(3, v + 1))}
-              className="w-full !min-h-[38px] !text-xs"
-            >
-              {hintLevel === 0
-                ? "Need a Hint?"
-                : hintLevel < 3
-                  ? `Show Level ${hintLevel + 1} Hint`
-                  : "All 3 Hints Shown"}
-            </Button>
-          </Card>
-        </aside>
-
-        {/* Main Flowing Textbook + Interactive Python Page */}
-        <main className="lg:col-span-9 space-y-8 pb-14">
-          {/* STAGE 0: HOOK */}
-          <section id="stage-hook" className="scroll-mt-24">
-            <Card tone="gold" className="flex flex-col sm:flex-row items-center gap-5">
-              <PipMascot
-                expression={earnedStars >= 1 ? "cheering" : "happy"}
-                size={88}
-                animate
-              />
-              <div className="space-y-1.5 text-center sm:text-left">
-                <span className="inline-flex items-center gap-1 text-xs font-extrabold uppercase tracking-wider text-gold-text">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Stage 0 • Hook ({lesson.estimatedMinutes} min)
-                </span>
-                <p className="text-base sm:text-lg font-bold text-ink leading-relaxed">
-                  {lesson.hook}
-                </p>
-              </div>
-            </Card>
-          </section>
-
-          {/* STAGE 1: PREDICT (ALWAYS FIRST!) */}
-          <section id="stage-predict" className="scroll-mt-24 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-extrabold uppercase tracking-wider text-primary">
-                  Stage 1 • Predict First (Wrong guesses never cost stars!)
-                </p>
-                <h2 className="text-xl sm:text-2xl font-display font-extrabold">
-                  Read the Code &amp; Predict What Happens
-                </h2>
-              </div>
-              {hasPredicted && (
-                <span className="px-3 py-1 rounded-full bg-success-bg border border-success text-xs font-extrabold">
-                  Prediction Saved
-                </span>
-              )}
-            </div>
-
-            <Card className="space-y-4">
-              <pre className="p-4 rounded-xl bg-[#0B1220] text-slate-100 font-mono text-xs sm:text-sm overflow-x-auto border border-slate-700">
-                {lesson.exampleCode}
-              </pre>
-
-              <p className="text-base font-extrabold text-ink">
-                {lesson.predict.prompt}
-              </p>
-
-              <div className="space-y-2.5">
-                {lesson.predict.options.map((opt, idx) => {
-                  const chosen = predictedIdx === idx;
-                  const isCorrect = idx === lesson.predict.correctIndex;
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setPredictedIdx(idx)}
-                      className={`w-full text-left p-3.5 rounded-xl border-2 transition-all cursor-pointer ${
-                        chosen
-                          ? isCorrect
-                            ? "bg-success-bg border-success"
-                            : "bg-gold-bg border-warm"
-                          : "bg-surface-alt border-outline-subtle hover:border-primary"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`text-sm font-extrabold ${opt.isCode ? "font-mono" : ""}`}
-                        >
-                          {opt.label}
-                        </span>
-                        {chosen &&
-                          (isCorrect ? (
-                            <CheckCircle2 className="w-5 h-5 text-success shrink-0" />
-                          ) : (
-                            <Sparkles className="w-5 h-5 text-warm shrink-0" />
-                          ))}
-                      </div>
-                      {chosen && (
-                        <p className="text-xs font-bold text-ink mt-1.5">
-                          {opt.explanation}
-                        </p>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </Card>
-          </section>
-
-          {/* STAGE 2: RUN (Beside Prediction + Interactive Python Sandbox + Optional Game) */}
-          <section id="stage-run" className="scroll-mt-24 space-y-4">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-primary">
-                Stage 2 • Run &amp; Compare
-              </p>
-              <h2 className="text-xl sm:text-2xl font-display font-extrabold">
-                Run the Program and Compare With Your Prediction
-              </h2>
-            </div>
-
-            {!hasPredicted && !canPreviewAll ? (
-              <Card className="bg-surface-alt border-dashed text-center py-8 space-y-2">
-                <Lock className="w-7 h-7 text-ink-muted mx-auto" />
-                <p className="text-sm font-extrabold text-ink-muted">
-                  Make your prediction in Stage 1 above to unlock Run!
-                </p>
-              </Card>
+      <main className="min-w-0 max-w-[44rem] pt-6 lg:pt-10 pb-16">
+        <div className="flex items-center justify-between gap-4 mb-3">
+          <p className="text-ink-muted">{lesson.title}</p>
+          <button
+            type="button"
+            onClick={toggleReadAloud}
+            className="inline-flex items-center gap-2 min-h-[44px] px-3 -mr-3 rounded-[var(--radius-md)] text-ink-muted hover:text-ink cursor-pointer shrink-0"
+          >
+            {speaking ? (
+              <VolumeX className="w-5 h-5" aria-hidden="true" />
             ) : (
-              <div className="space-y-4">
-                {predictedIdx !== null && (
-                  <div className="p-3.5 rounded-xl bg-info-bg border border-primary/40 text-xs sm:text-sm font-bold flex flex-wrap items-center justify-between gap-2">
-                    <span>
-                      <strong>You predicted:</strong>{" "}
-                      {lesson.predict.options[predictedIdx]?.label}
-                    </span>
-                    <span className="text-primary font-extrabold">
-                      Press Run Python below to compare!
-                    </span>
-                  </div>
-                )}
+              <Volume2 className="w-5 h-5" aria-hidden="true" />
+            )}
+            {speaking ? "Stop reading" : "Read aloud"}
+          </button>
+        </div>
 
+        {panel(
+          "learn",
+          <LectureView
+            key={lesson.id}
+            lecture={lecture}
+            boxId={lesson.id}
+            runner={sharedRunner}
+            blocks={sampleBlocks}
+            startOpen={savedStars > 0}
+            onSceneChange={setSceneIndex}
+            onFinished={() => goTo("predict")}
+          />,
+        )}
+
+        {panel(
+          "predict",
+          <div className="space-y-10">
+            <div className="space-y-8">
+              <ProgramPicture
+                key={lesson.id}
+                code={lesson.exampleCode}
+                start={sampleBlocks ? (sampleBlocks.first ? "blocks" : "python") : null}
+              />
+              <ChoiceQuestion
+                prompt={lesson.predict.prompt}
+                options={lesson.predict.options}
+                correctIndex={lesson.predict.correctIndex}
+                selected={predictedIdx}
+                onSelect={setPredictedIdx}
+                gentle
+              />
+            </div>
+
+            {(hasPredicted || canPreviewAll || savedStars > 0) && (
+              <div className="space-y-5">
+                <div className="max-w-[65ch] space-y-1">
+                  <h2 className="font-display font-bold text-2xl">Now run it and compare</h2>
+                  {predictedIdx !== null && (
+                    <p className="text-lg text-ink-muted">
+                      You predicted: {lesson.predict.options[predictedIdx]?.label}
+                    </p>
+                  )}
+                </div>
                 <InlinePythonBox
                   boxId={`${lesson.id}-run`}
-                  label="Stage 2 Example — Run & Experiment in Python"
+                  label="The program"
+                  blocks={sampleBlocks}
                   starterCode={lesson.exampleCode}
                   runner={sharedRunner}
                   showTurtle={lesson.exampleShowTurtle}
                   onRunComplete={() => setRanExample(true)}
                 />
-
-                {/* Optional interactive game widget for this world */}
                 {lesson.maze && (
-                  <RobotMazeGame
-                    config={lesson.maze}
-                    onSolved={() => setRanExample(true)}
-                  />
+                  <RobotMazeGame config={lesson.maze} onSolved={() => setRanExample(true)} />
                 )}
                 {lesson.castleGuard && (
                   <CastleGuardGame
@@ -575,10 +530,7 @@ export function LessonPlayer({ lesson }: { lesson: LessonData }) {
                   />
                 )}
                 {lesson.jigsaw && (
-                  <CodeJigsawGame
-                    config={lesson.jigsaw}
-                    onSolved={() => setRanExample(true)}
-                  />
+                  <CodeJigsawGame config={lesson.jigsaw} onSolved={() => setRanExample(true)} />
                 )}
                 {lesson.promptPilot && (
                   <PromptPilotGame
@@ -594,296 +546,177 @@ export function LessonPlayer({ lesson }: { lesson: LessonData }) {
                 )}
               </div>
             )}
-          </section>
+          </div>,
+        )}
 
-          {/* STAGE 3: INVESTIGATE (Step-Through + Why + 2 Review Qs) */}
-          <section id="stage-investigate" className="scroll-mt-24 space-y-4">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-primary">
-                Stage 3 • Investigate (Unlocks ★ Star 1)
-              </p>
-              <h2 className="text-xl sm:text-2xl font-display font-extrabold">
-                Step Through Line by Line &amp; Answer Why
-              </h2>
-            </div>
-
-            {!ranExample && !canPreviewAll ? (
-              <Card className="bg-surface-alt border-dashed text-center py-8 space-y-2">
-                <Play className="w-7 h-7 text-ink-muted mx-auto" />
-                <p className="text-sm font-extrabold text-ink-muted">
-                  Run the example in Stage 2 above to unlock Investigate!
-                </p>
-              </Card>
-            ) : (
-              <div className="space-y-4">
-                <StepThroughTheatre
-                  codeLines={lesson.stepThrough.codeLines}
-                  frames={lesson.stepThrough.frames}
-                />
-
-                <Card className="space-y-5">
-                  {lesson.investigateQuestions.map((q, qIdx) => (
-                    <div key={`inv-${qIdx}`} className="space-y-2.5">
-                      <p className="text-sm sm:text-base font-extrabold text-ink">
-                        Investigate Question: {q.prompt}
-                      </p>
-                      <div className="space-y-2">
-                        {q.options.map((opt, oIdx) => {
-                          const selected = investigateAnswers[qIdx] === oIdx;
-                          const ok = oIdx === q.correctIndex;
-                          return (
-                            <button
-                              key={oIdx}
-                              type="button"
-                              onClick={() =>
-                                setInvestigateAnswers((prev) => ({
-                                  ...prev,
-                                  [qIdx]: oIdx,
-                                }))
-                              }
-                              className={`w-full text-left p-3 rounded-xl border-2 text-xs sm:text-sm font-bold cursor-pointer ${
-                                selected
-                                  ? ok
-                                    ? "bg-success-bg border-success"
-                                    : "bg-danger-soft border-danger"
-                                  : "bg-surface-alt border-outline-subtle hover:border-primary"
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span>{opt.label}</span>
-                                {selected &&
-                                  (ok ? (
-                                    <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
-                                  ) : (
-                                    <XCircle className="w-4 h-4 text-danger shrink-0" />
-                                  ))}
-                              </div>
-                              {selected && (
-                                <p className="text-xs font-semibold mt-1 text-ink">
-                                  {opt.explanation}
-                                </p>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  ))}
-
-                  {/* Two Spaced Review Questions from Older Lessons */}
-                  <div className="pt-4 border-t border-outline-subtle space-y-4">
-                    <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-                      Quick Spaced Review (2 Questions)
-                    </p>
-                    {lesson.reviewQuestions.map((rq, rIdx) => (
-                      <div key={`rev-${rIdx}`} className="space-y-2">
-                        <p className="text-sm font-extrabold text-ink">
-                          {rIdx + 1}. {rq.prompt}
-                        </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {rq.options.map((opt, oIdx) => {
-                            const selected = reviewAnswers[rIdx] === oIdx;
-                            const ok = oIdx === rq.correctIndex;
-                            return (
-                              <button
-                                key={oIdx}
-                                type="button"
-                                onClick={() =>
-                                  setReviewAnswers((prev) => ({
-                                    ...prev,
-                                    [rIdx]: oIdx,
-                                  }))
-                                }
-                                className={`text-left p-3 rounded-xl border-2 text-xs font-bold cursor-pointer ${
-                                  selected
-                                    ? ok
-                                      ? "bg-success-bg border-success"
-                                      : "bg-danger-soft border-danger"
-                                    : "bg-surface-alt border-outline-subtle hover:border-primary"
-                                }`}
-                              >
-                                <span>{opt.label}</span>
-                                {selected && (
-                                  <p className="text-[11px] font-semibold mt-1">
-                                    {opt.explanation}
-                                  </p>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-              </div>
-            )}
-          </section>
-
-          {/* STAGE 4: MODIFY (2 Tasks with Inline Python Boxes) */}
-          <section id="stage-modify" className="scroll-mt-24 space-y-4">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-primary flex items-center gap-1.5">
-                <Wrench className="w-3.5 h-3.5" />
-                Stage 4 • Modify (Complete Both for ★★ Star 2)
-              </p>
-              <h2 className="text-xl sm:text-2xl font-display font-extrabold">
-                Tweak the Working Program (Easy → Harder)
-              </h2>
-            </div>
-
-            {!star1Done && !canPreviewAll ? (
-              <Card className="bg-surface-alt border-dashed text-center py-8 space-y-2">
-                <Lock className="w-7 h-7 text-ink-muted mx-auto" />
-                <p className="text-sm font-extrabold text-ink-muted">
-                  Complete Stage 3 Investigate &amp; Review above to unlock Modify!
-                </p>
-              </Card>
-            ) : (
-              <div className="space-y-5">
-                {lesson.modifyTasks.map((task, idx) => (
-                  <div key={idx} className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-base font-display font-extrabold">
-                        {task.title}
-                      </h3>
-                      {(idx === 0 ? mod1Passed : mod2Passed) && (
-                        <span className="text-xs font-extrabold text-success inline-flex items-center gap-1">
-                          <CheckCircle2 className="w-4 h-4" /> Completed
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-sm font-semibold text-ink-muted">
-                      {task.instruction}
-                    </p>
-                    <InlinePythonBox
-                      boxId={`${lesson.id}-mod-${idx}`}
-                      label={task.title}
-                      starterCode={task.starterCode}
-                      runner={sharedRunner}
-                      tests={task.tests}
-                      methodCheck={task.methodCheck}
-                      showTurtle={task.showTurtle}
-                      onPass={() =>
-                        idx === 0 ? setMod1Passed(true) : setMod2Passed(true)
-                      }
-                    />
-                  </div>
+        {panel(
+          "investigate",
+          <div className="space-y-12">
+            <StepThroughTheatre
+              codeLines={lesson.stepThrough.codeLines}
+              frames={lesson.stepThrough.frames}
+            />
+            <div className="space-y-12">
+              <div className="space-y-8 min-w-0">
+                <h2 className="font-display font-bold text-2xl">Why does it do that?</h2>
+                {lesson.investigateQuestions.map((q, i) => (
+                  <ChoiceQuestion
+                    key={q.prompt}
+                    prompt={q.prompt}
+                    options={q.options}
+                    correctIndex={q.correctIndex}
+                    selected={investigateAnswers[i] ?? null}
+                    onSelect={(o) => setInvestigateAnswers((prev) => ({ ...prev, [i]: o }))}
+                  />
                 ))}
               </div>
-            )}
-          </section>
-
-          {/* STAGE 5: MAKE (+ Explain One Line for ★★★ Star 3) */}
-          <section id="stage-make" className="scroll-mt-24 space-y-4">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-primary">
-                Stage 5 • Make &amp; Explain (Earns ★★★ Star 3)
-              </p>
-              <h2 className="text-xl sm:text-2xl font-display font-extrabold">
-                Build It Yourself From the Goal
-              </h2>
-            </div>
-
-            {!star2Done && !canPreviewAll ? (
-              <Card className="bg-surface-alt border-dashed text-center py-8 space-y-2">
-                <Lock className="w-7 h-7 text-ink-muted mx-auto" />
-                <p className="text-sm font-extrabold text-ink-muted">
-                  Complete both Modify tasks in Stage 4 to unlock Make!
-                </p>
-              </Card>
-            ) : (
-              <div className="space-y-4">
-                <Card tone="info" className="!p-4">
-                  <p className="text-sm sm:text-base font-extrabold text-ink">
-                    Goal: {lesson.makeTask.goal}
-                  </p>
-                </Card>
-
-                <InlinePythonBox
-                  boxId={`${lesson.id}-make`}
-                  label="Stage 5 Make — Write & Check Your Solution"
-                  starterCode={lesson.makeTask.starterCode}
-                  runner={sharedRunner}
-                  tests={lesson.makeTask.tests}
-                  methodCheck={lesson.makeTask.methodCheck}
-                  showTurtle={lesson.makeTask.showTurtle}
-                  onPass={() => setMakePassed(true)}
-                  minHeight="170px"
-                />
-
-                <Card className="space-y-2.5">
-                  <label
-                    htmlFor="explain-line"
-                    className="block text-sm font-extrabold text-ink"
-                  >
-                    Explain One Line (Required for ★★★):{" "}
-                    <span className="font-semibold text-ink-muted">
-                      {lesson.makeTask.explainPrompt}
-                    </span>
-                  </label>
-                  <textarea
-                    id="explain-line"
-                    rows={2}
-                    value={explanationText}
-                    onChange={(e) => setExplanationText(e.target.value)}
-                    placeholder="Write 1 clear sentence explaining how your code works..."
-                    className="w-full p-3 rounded-xl bg-surface-alt border-2 border-outline-subtle text-sm font-semibold text-ink focus:outline-none focus:border-primary"
+              <div className="space-y-8 min-w-0">
+                <h2 className="font-display font-bold text-2xl">Do you still remember?</h2>
+                {lesson.reviewQuestions.map((q, i) => (
+                  <ChoiceQuestion
+                    key={q.prompt}
+                    prompt={q.prompt.replace(/^(Review( \([^)]*\))?|Warm-up Check):\s*/, "")}
+                    options={q.options}
+                    correctIndex={q.correctIndex}
+                    selected={reviewAnswers[i] ?? null}
+                    onSelect={(o) => setReviewAnswers((prev) => ({ ...prev, [i]: o }))}
                   />
-                  {makePassed && explanationText.trim().length >= 10 && (
-                    <p className="text-xs font-extrabold text-success inline-flex items-center gap-1">
-                      <CheckCircle2 className="w-4 h-4" />
-                      Awesome! You earned all 3 stars on this lesson!
-                    </p>
-                  )}
-                </Card>
+                ))}
               </div>
-            )}
-          </section>
-
-          {/* STAGE 6: BOT CHECK (Guided Vibe Coding in EVERY Lesson!) */}
-          <section id="stage-bot" className="scroll-mt-24 space-y-4">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-violet flex items-center gap-1.5">
-                <Bot className="w-4 h-4" />
-                Stage 6 • Bot Check (Vibe Coding Practice)
-              </p>
-              <h2 className="text-xl sm:text-2xl font-display font-extrabold">
-                Inspect the Robot Helper&apos;s Code
-              </h2>
             </div>
+          </div>,
+        )}
 
-            <CatchTheBotGame
-              config={lesson.botCheck}
-              onComplete={() => setBotChecked(true)}
+        {panel(
+          "modify",
+          <div className="space-y-10">
+            {lesson.modifyTasks.map((task, i) => {
+              const passed = i === 0 ? mod1Passed : mod2Passed;
+              // One job at a time: the second appears when the first is solved.
+              if (i === 1 && !mod1Passed && savedStars < 2 && !canPreviewAll) return null;
+              return (
+                <div key={task.title} className="space-y-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 className="font-display font-bold text-2xl">
+                      {i + 1}. {task.title.replace(/^Modify \d+:\s*/, "")}
+                    </h2>
+                    {passed && (
+                      <span className="text-success font-bold inline-flex items-center gap-1.5">
+                        <Check className="w-5 h-5" aria-hidden="true" /> Done
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-lg text-ink max-w-[65ch]">{task.instruction}</p>
+                  <InlinePythonBox
+                    boxId={`${lesson.id}-mod-${i}`}
+                    label={i === 0 ? "First change" : "Second change"}
+                    starterCode={task.starterCode}
+                    runner={sharedRunner}
+                    tests={task.tests}
+                    methodCheck={task.methodCheck}
+                    showTurtle={task.showTurtle}
+                    blocks={taskBlocks}
+                    onPass={() => (i === 0 ? setMod1Passed(true) : setMod2Passed(true))}
+                  />
+                </div>
+              );
+            })}
+            {hintBox}
+          </div>,
+        )}
+
+        {panel(
+          "make",
+          <div className="space-y-8">
+            <p className="text-xl text-ink max-w-[60ch] border-l-4 border-gold pl-4">
+              {lesson.makeTask.goal}
+            </p>
+            <InlinePythonBox
+              boxId={`${lesson.id}-make`}
+              label="Your program"
+              starterCode={lesson.makeTask.starterCode}
+              runner={sharedRunner}
+              tests={lesson.makeTask.tests}
+              methodCheck={lesson.makeTask.methodCheck}
+              showTurtle={lesson.makeTask.showTurtle}
+              blocks={taskBlocks}
+              onPass={() => setMakePassed(true)}
+              minHeight="150px"
             />
-          </section>
-
-          {/* Next Lesson Footer */}
-          <Card className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-                Lesson Progress
+            {hintBox}
+            {(makePassed || savedStars >= 3 || canPreviewAll) && (
+            <div className="space-y-2">
+              <label htmlFor="explain-line" className="block text-lg font-bold">
+                {lesson.makeTask.explainPrompt}
+              </label>
+              <p id="explain-help" className="text-ink-muted">
+                One sentence in your own words earns the third star. If you can explain it, you
+                really know it.
               </p>
-              <div className="flex items-center gap-3 mt-1">
-                <ProgressStars earned={earnedStars} size="md" />
-                <span className="text-sm font-extrabold">
-                  {earnedStars >= 1
-                    ? "Next lesson unlocked!"
-                    : "Earn ★ 1 star (Stages 1–3) to unlock the next lesson"}
-                </span>
-              </div>
+              <textarea
+                id="explain-line"
+                aria-describedby="explain-help"
+                rows={3}
+                value={explanationText}
+                onChange={(e) => setExplanationText(e.target.value)}
+                className="w-full max-w-3xl p-3 rounded-[var(--radius-md)] bg-surface border border-outline text-lg text-ink"
+              />
+              {star3Done && (
+                <p role="status" className="text-success font-bold inline-flex items-center gap-1.5">
+                  <Check className="w-5 h-5" aria-hidden="true" />
+                  Solved and explained. That is all three stars.
+                </p>
+              )}
             </div>
-            {lesson.nextLessonId && (earnedStars >= 1 || canPreviewAll) && (
-              <Link href={`/lesson/${lesson.nextLessonId}`}>
-                <Button variant="primary" size="lg">
-                  Next Lesson
-                  <ArrowRight className="w-5 h-5" />
-                </Button>
-              </Link>
             )}
-          </Card>
-        </main>
+          </div>,
+        )}
+
+        {panel(
+          "bot",
+          <CatchTheBotGame
+            key={lesson.id}
+            config={lesson.botCheck}
+            onComplete={() => setBotChecked(true)}
+          />,
+        )}
+
+        {step !== "learn" && (
+          <div className="mt-14 pt-6 border-t border-outline-subtle space-y-5">
+            <div className="flex items-center gap-3">
+              <ProgressStars earned={earnedStars} size="md" />
+              <p className="text-ink-muted">
+                {earnedStars === 0
+                  ? "Finish Investigate for your first star. It opens the next lesson."
+                  : earnedStars === 1
+                    ? "Finish both Modify tasks for the second star."
+                    : earnedStars === 2
+                      ? "Make your own program and explain it for the third star."
+                      : "All three stars earned."}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              {nextStep && isLocked(nextStep) && (
+                <p className="text-ink-muted">{stepState[nextStep].locked}</p>
+              )}
+              {nextLesson && (earnedStars >= 1 || canPreviewAll) && (
+                <Link
+                  href={`/lesson/${nextLesson.id}`}
+                  className={nextStep ? linkPlain : linkSolid}
+                >
+                  Next lesson: {nextLesson.title}
+                </Link>
+              )}
+              {nextStep && (
+                <Button size="lg" disabled={isLocked(nextStep)} onClick={() => goTo(nextStep)}>
+                  {STEP_INFO[nextStep].label}
+                  <ArrowRight className="w-5 h-5" aria-hidden="true" />
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </main>
       </div>
     </div>
   );

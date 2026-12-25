@@ -3,49 +3,26 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  Award,
-  BookOpen,
-  Code2,
-  Compass,
-  Home,
-  LogOut,
-  ShieldAlert,
-  Users,
-} from "lucide-react";
+import { BookOpen, Code2, LogOut, ShieldAlert, Star, Users } from "lucide-react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { ChildAvatar } from "./ChildAvatar";
 import { PyloLogo } from "./PyloLogo";
 import { ThemeToggle } from "./ThemeToggle";
 
-export function AppHeader() {
+/** Lessons turn off sticky, because they have a step bar of their own that sticks. */
+export function AppHeader({ sticky = true }: { sticky?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { loading, authenticated, user, nextLessonId, signOut } = useSession();
+  const { loading, authenticated, user, signOut } = useSession();
 
-  // B21: "Lessons" always opens the learner's actual next lesson!
-  const lessonHref = `/lesson/${nextLessonId || "w01-l01"}`;
-
-  const desktopNav = [
-    { href: "/", label: "Home", icon: Home },
-    { href: "/map", label: "World Map", icon: Compass },
-    { href: "/dashboard", label: "Dashboard", icon: Award },
-    { href: lessonHref, label: "Lessons", icon: BookOpen },
-    { href: "/studio", label: "Playground", icon: Code2 },
+  // Three places, each listed once. The logo is the way home.
+  const nav = [
+    { href: "/map", label: "Lessons", icon: BookOpen, also: ["/lesson", "/placement", "/lookup"] },
+    { href: "/dashboard", label: "My progress", icon: Star, also: [] },
+    { href: "/studio", label: "Playground", icon: Code2, also: [] },
   ];
-
-  const mobileNav = [
-    { href: "/", shortLabel: "Home", icon: Home },
-    { href: "/map", shortLabel: "Map", icon: Compass },
-    { href: "/dashboard", shortLabel: "Stats", icon: Award },
-    { href: lessonHref, shortLabel: "Learn", icon: BookOpen },
-    { href: "/studio", shortLabel: "Studio", icon: Code2 },
-  ];
-
-  const isActive = (href: string) =>
-    href === "/"
-      ? pathname === "/"
-      : pathname.startsWith(href.split("/").slice(0, 2).join("/"));
+  const isActive = (item: (typeof nav)[number]) =>
+    [item.href, ...item.also].some((p) => pathname.startsWith(p));
 
   const handleSignOut = async () => {
     await signOut();
@@ -53,37 +30,38 @@ export function AppHeader() {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-canvas/95 backdrop-blur-md border-b border-outline-subtle shadow-xs">
+    <header className={`${sticky ? "sticky top-0" : ""} z-40 bg-surface border-b border-outline-subtle`}>
       <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2">
         <Link
-          href={authenticated ? "/dashboard" : "/"}
+          href="/"
+          aria-label="Pylo home"
           className="group inline-flex items-center gap-2.5 min-h-[44px] px-1.5 rounded-xl font-display font-extrabold text-2xl tracking-tight text-ink shrink-0"
         >
           <PyloLogo
             size={38}
-            className="drop-shadow-[2px_2px_0px_var(--color-outline)] transition-transform duration-[var(--duration-fast)] ease-[var(--ease-bouncy)] group-hover:-rotate-6 group-hover:scale-105"
+            className=""
           />
           <span>Pylo</span>
         </Link>
 
         <nav
           aria-label="Primary navigation"
-          className="hidden lg:flex items-center gap-1 p-1 rounded-full bg-surface border border-outline-subtle"
+          className="hidden lg:flex items-center gap-1"
         >
-          {desktopNav.map(({ href, label, icon: Icon }) => {
-            const active = isActive(href);
+          {nav.map((item) => {
+            const { href, label } = item;
+            const active = isActive(item);
             return (
               <Link
                 key={label}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex items-center gap-1.5 min-h-[42px] px-3.5 rounded-full font-display font-extrabold text-sm transition-all ${
+                className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 border-b-2 text-base transition-colors ${
                   active
-                    ? "bg-primary text-primary-fg shadow-sm"
-                    : "text-ink hover:bg-surface-alt"
+                    ? "border-primary text-primary font-bold"
+                    : "border-transparent text-ink hover:border-outline"
                 }`}
               >
-                <Icon className="w-4 h-4" aria-hidden="true" />
                 <span>{label}</span>
               </Link>
             );
@@ -95,22 +73,25 @@ export function AppHeader() {
           {loading ? (
             <div
               aria-hidden="true"
-              className="w-20 h-10 rounded-full bg-surface-alt border border-outline-subtle animate-pulse"
+              className="w-20 h-10 rounded-[var(--radius-md)] bg-surface-alt border border-outline-subtle animate-pulse"
             />
           ) : !authenticated || !user ? (
+            // The sign-in page is this button's destination, so it isn't repeated there.
+            pathname !== "/signup" && (
             <Link
               href="/signup"
-              className="inline-flex items-center justify-center min-h-[42px] px-3.5 sm:px-4 rounded-full bg-warm text-warm-fg border-2 border-outline storybook-btn font-display font-extrabold text-xs sm:text-sm"
+              className="inline-flex items-center justify-center min-h-[44px] px-3.5 sm:px-4 rounded-[var(--radius-md)] bg-surface text-ink border border-outline storybook-btn font-display font-bold text-base"
             >
               Sign In
             </Link>
+            )
           ) : (
             <>
               {/* Separate Parent Control Panel pill — ONLY for parents/admin */}
               {(user.role === "parent" || user.role === "admin") && (
                 <Link
                   href="/parent"
-                  className={`inline-flex items-center gap-1.5 min-h-[42px] px-3 rounded-full border-2 border-outline storybook-btn font-display font-extrabold text-xs sm:text-sm ${
+                  className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-[var(--radius-md)] border border-outline storybook-btn font-display font-bold text-sm ${
                     pathname === "/parent"
                       ? "bg-primary text-primary-fg"
                       : "bg-surface text-ink"
@@ -125,7 +106,7 @@ export function AppHeader() {
               {user.role === "admin" && (
                 <Link
                   href="/admin"
-                  className={`inline-flex items-center gap-1.5 min-h-[42px] px-3 rounded-full border-2 border-outline storybook-btn font-display font-extrabold text-xs sm:text-sm ${
+                  className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-[var(--radius-md)] border border-outline storybook-btn font-display font-bold text-sm ${
                     pathname === "/admin"
                       ? "bg-danger text-danger-fg"
                       : "bg-warm text-warm-fg"
@@ -136,21 +117,16 @@ export function AppHeader() {
                 </Link>
               )}
 
-              <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-2 min-h-[42px] pl-1.5 pr-3 rounded-full bg-surface border-2 border-outline storybook-btn font-display font-extrabold text-xs sm:text-sm"
-              >
-                <ChildAvatar avatarId={user.avatar} size={28} />
-                <span className="max-w-[90px] truncate hidden xs:inline sm:inline">
-                  {user.name}
-                </span>
-              </Link>
+              <span className="inline-flex items-center gap-2 px-1.5 text-ink">
+                <ChildAvatar avatarId={user.avatar} size={32} />
+                <span className="max-w-[90px] truncate hidden sm:inline">{user.name}</span>
+              </span>
 
               <button
                 type="button"
                 onClick={handleSignOut}
                 aria-label="Sign out"
-                className="inline-flex items-center justify-center gap-1.5 min-h-[42px] min-w-[42px] px-2.5 sm:px-3 rounded-full bg-surface text-ink border-2 border-outline storybook-btn font-display font-extrabold text-xs sm:text-sm cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] px-2.5 sm:px-3 rounded-[var(--radius-md)] bg-surface text-ink border border-outline storybook-btn font-display font-bold text-sm cursor-pointer"
               >
                 <LogOut className="w-4 h-4" aria-hidden="true" />
                 <span className="hidden md:inline">Sign Out</span>
@@ -161,26 +137,25 @@ export function AppHeader() {
         </div>
       </div>
 
-      {/* Mobile / Tablet navigation bar */}
+      {/* Phones and tablets: the same three places, at the bottom where thumbs reach. */}
       <nav
-        aria-label="Mobile navigation"
-        className="lg:hidden border-t border-outline-subtle bg-surface/95 px-2 py-1.5 grid grid-cols-5 gap-1"
+        aria-label="Primary navigation"
+        className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-outline-subtle bg-surface px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] grid grid-cols-3 gap-1"
       >
-        {mobileNav.map(({ href, shortLabel, icon: Icon }) => {
-          const active = isActive(href);
+        {nav.map((item) => {
+          const { href, label, icon: Icon } = item;
+          const active = isActive(item);
           return (
             <Link
-              key={shortLabel}
+              key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              className={`flex flex-col items-center justify-center min-h-[44px] min-w-[44px] rounded-xl text-xs font-extrabold leading-tight px-1 transition-all ${
-                active
-                  ? "bg-primary text-primary-fg shadow-xs"
-                  : "text-ink hover:bg-surface-alt"
+              className={`flex flex-col items-center justify-center min-h-[52px] rounded-[var(--radius-md)] text-sm font-bold ${
+                active ? "bg-success-bg text-ink" : "text-ink-muted"
               }`}
             >
-              <Icon className="w-4 h-4 mb-0.5" aria-hidden="true" />
-              <span>{shortLabel}</span>
+              <Icon className="w-6 h-6" aria-hidden="true" />
+              {label}
             </Link>
           );
         })}

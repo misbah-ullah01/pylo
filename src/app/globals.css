@@ -4,115 +4,130 @@
 
 :root,
 [data-theme="light"] {
-  --bg-canvas: #fff8eb;
-  --bg-dot-color: rgba(30, 36, 54, 0.05);
+  --bg-canvas: #f4f7f5;
   --bg-surface: #ffffff;
-  --bg-surface-alt: #f5ebd4;
-  --bg-code: #141c2f;
-  --text-primary: #1a2030;
-  --text-secondary: #434c63;
-  --text-on-code: #f8fafc;
-  --border-chunky: #1e2436;
-  --border-subtle: #d6c5a3;
-  --shadow-chunky: 0 5px 0 #1e2436;
-  --shadow-chunky-hover: 0 7px 0 #1e2436;
-  --shadow-chunky-active: 0 1px 0 #1e2436;
-  --shadow-chunky-sm: 0 3px 0 #1e2436;
-  --inner-sheen: inset 0 2px 0 rgba(255, 255, 255, 0.32);
+  --bg-surface-alt: #e9efeb;
+  --bg-code: #12231e;
+  --text-primary: #14231e;
+  --text-secondary: #46584f;
+  --text-on-code: #eef5f0;
+  --border-chunky: #aebdb5;
+  --border-subtle: #d3ddd7;
+  --shadow-card: 0 1px 2px rgba(20, 35, 30, 0.05), 0 6px 20px -12px rgba(20, 35, 30, 0.18);
+  --shadow-chunky-sm: 0 1px 2px rgba(20, 35, 30, 0.12);
 
-  --accent-primary: #0d7a70;
-  --accent-primary-hover: #0a635b;
+  /* The classroom board. Every lecture visual sits on it, in both themes. */
+  --board: #1c3f35;
+  --board-edge: #12302a;
+  --board-line: #35604f;
+  --chalk: #f3f6ec;
+  --chalk-dim: #b9cdc0;
+  --chalk-yellow: #f8d667;
+
+  --accent-primary: #0f6a55;
+  --accent-primary-hover: #0b5343;
   --accent-primary-fg: #ffffff;
-
-  --accent-warm: #c2410c;
-  --accent-warm-hover: #9a3412;
+  --accent-warm: #b93a1b;
+  --accent-warm-hover: #982d13;
   --accent-warm-fg: #ffffff;
-
-  --accent-violet: #6d28d9;
+  --accent-violet: #5a3fb0;
   --accent-violet-fg: #ffffff;
-
-  --accent-gold: #f59e0b;
-  --accent-gold-bg: #fef0c7;
-  --accent-gold-text: #8a3d00;
-
-  --accent-success: #15803d;
-  --accent-success-bg: #dcfce7;
+  --accent-gold: #eeb02a;
+  --accent-gold-bg: #fdf1cf;
+  --accent-gold-text: #6f4700;
+  --accent-success: #1a7540;
+  --accent-success-bg: #def3e4;
   --accent-success-fg: #ffffff;
-
-  --accent-danger: #b91c1c;
-  --accent-danger-bg: #fee2e2;
+  --accent-danger: #b3261e;
+  --accent-danger-bg: #fbe5e2;
   --accent-danger-fg: #ffffff;
+  --accent-info-bg: #e2effa;
+  --accent-info-text: #134d7c;
+  --focus-ring: #1f5fd6;
 
-  --accent-info-bg: #dff3ff;
-  --accent-info-text: #075985;
+  /* Code you can edit sits on paper; what Python says sits on the dark strip. */
+  --code-ink: #14231e;
+  --code-gutter: #5c6d64;
+  --code-active: #eef4f0;
+  --code-keyword: #6a35b8;
+  --code-string: #17693a;
+  --code-number: #a8400f;
+  --code-comment: #586a61;
+  --code-name: #14539a;
 
-  --focus-ring: #2563eb;
-
-  /* Spacing & Radius Tokens */
-  --radius-sm: 0.75rem;
-  --radius-md: 1.125rem;
-  --radius-lg: 1.5rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 1rem;
   --radius-pill: 9999px;
   --touch-min: 2.75rem; /* 44px */
 
-  /* Motion Tokens */
   --duration-fast: 140ms;
-  --duration-normal: 240ms;
-  --duration-bouncy: 380ms;
+  --duration-normal: 220ms;
+  --duration-bouncy: 320ms;
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-bouncy: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-bouncy: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-theme="dark"] {
-  --bg-canvas: #0d1322;
-  --bg-dot-color: rgba(148, 163, 184, 0.075);
-  --bg-surface: #172036;
-  --bg-surface-alt: #22304d;
-  --bg-code: #0b101c;
-  --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-on-code: #f8fafc;
-  --border-chunky: #5c75a3;
-  --border-subtle: #334569;
-  --shadow-chunky: 0 5px 0 #070b14;
-  --shadow-chunky-hover: 0 7px 0 #070b14;
-  --shadow-chunky-active: 0 1px 0 #070b14;
-  --shadow-chunky-sm: 0 3px 0 #070b14;
-  --inner-sheen: inset 0 1.5px 0 rgba(255, 255, 255, 0.16);
+  --bg-canvas: #0f1916;
+  --bg-surface: #17241f;
+  --bg-surface-alt: #22332c;
+  --bg-code: #0a1310;
+  --text-primary: #edf4ef;
+  --text-secondary: #b4c5bb;
+  --text-on-code: #eef5f0;
+  --border-chunky: #54695f;
+  --border-subtle: #2f433a;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-chunky-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
 
-  --accent-primary: #2dd4bf;
-  --accent-primary-hover: #5eead4;
-  --accent-primary-fg: #08121f;
+  --board: #1b3b32;
+  --board-edge: #2b5346;
+  --board-line: #35604f;
 
-  --accent-warm: #fb923c;
-  --accent-warm-hover: #fdba74;
-  --accent-warm-fg: #08121f;
+  --accent-primary: #5fd0ac;
+  --accent-primary-hover: #83dfc1;
+  --accent-primary-fg: #08201a;
+  --accent-warm: #ff9a76;
+  --accent-warm-hover: #ffb397;
+  --accent-warm-fg: #2a0d04;
+  --accent-violet: #b9a5f5;
+  --accent-violet-fg: #1a1038;
+  --accent-gold: #f3c04b;
+  --accent-gold-bg: #392d10;
+  --accent-gold-text: #fbdf9a;
+  --accent-success: #6fd694;
+  --accent-success-bg: #17392a;
+  --accent-success-fg: #08201a;
+  --accent-danger: #ff8f85;
+  --accent-danger-bg: #41201e;
+  --accent-danger-fg: #2a0705;
+  --accent-info-bg: #173348;
+  --accent-info-text: #bfe0f8;
+  --focus-ring: #7fb0ff;
 
-  --accent-violet: #a78bfa;
-  --accent-violet-fg: #08121f;
-
-  --accent-gold: #fbbf24;
-  --accent-gold-bg: #36280a;
-  --accent-gold-text: #fde68a;
-
-  --accent-success: #4ade80;
-  --accent-success-bg: #103322;
-  --accent-success-fg: #08121f;
-
-  --accent-danger: #f87171;
-  --accent-danger-bg: #3b171b;
-  --accent-danger-fg: #08121f;
-
-  --accent-info-bg: #122b46;
-  --accent-info-text: #bae6fd;
-
-  --focus-ring: #60a5fa;
+  --code-ink: #edf4ef;
+  --code-gutter: #9db3a8;
+  --code-active: #20312a;
+  --code-keyword: #c4b5fd;
+  --code-string: #86efac;
+  --code-number: #fdba74;
+  --code-comment: #9db3a8;
+  --code-name: #7dd3fc;
 }
 
 @theme inline {
-  --font-display: var(--font-baloo-2), "Baloo 2", system-ui, sans-serif;
-  --font-sans: var(--font-nunito), "Nunito", system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-display: var(--font-lexend), system-ui, sans-serif;
+  --font-sans: var(--font-atkinson), system-ui, sans-serif;
+  --font-mono: var(--font-atkinson-mono), ui-monospace, Menlo, Consolas, monospace;
+  /* Older screens lean on very heavy weights. Two calmer steps carry the hierarchy. */
+  --font-weight-semibold: 500;
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 650;
+
+  /* Nothing on the site is smaller than 15px. */
+  --text-xs: 0.9375rem;
+  --text-sm: 1rem;
 
   --color-canvas: var(--bg-canvas);
   --color-surface: var(--bg-surface);
@@ -140,6 +155,13 @@
   --color-danger: var(--accent-danger);
   --color-danger-bg: var(--accent-danger-bg);
   --color-danger-fg: var(--accent-danger-fg);
+  --color-danger-soft: var(--accent-danger-bg);
+  --color-board: var(--board);
+  --color-board-edge: var(--board-edge);
+  --color-board-line: var(--board-line);
+  --color-chalk: var(--chalk);
+  --color-chalk-dim: var(--chalk-dim);
+  --color-chalk-yellow: var(--chalk-yellow);
   --color-info-bg: var(--accent-info-bg);
   --color-info-text: var(--accent-info-text);
 }
@@ -147,8 +169,6 @@
 html,
 body {
   background-color: var(--bg-canvas);
-  background-image: radial-gradient(var(--bg-dot-color) 1.25px, transparent 1.25px);
-  background-size: 24px 24px;
   color: var(--text-primary);
   font-family: var(--font-sans);
   overflow-x: clip;
@@ -157,12 +177,31 @@ body {
     color var(--duration-normal) var(--ease-standard);
 }
 
+body {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+/* Room for the bottom menu on phones and tablets. */
+@media (max-width: 63.99rem) {
+  body {
+    padding-bottom: 4.75rem;
+  }
+}
+
 h1,
 h2,
 h3,
 h4,
 .font-display {
   font-family: var(--font-display);
+  letter-spacing: -0.015em;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
 }
 
 :focus-visible {
@@ -173,39 +212,37 @@ h4,
 @layer components {
   .storybook-card {
     background-color: var(--bg-surface);
-    border: 2.5px solid var(--border-chunky);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-chunky), var(--inner-sheen);
-    transition:
-      transform var(--duration-fast) var(--ease-bouncy),
-      box-shadow var(--duration-fast) var(--ease-bouncy),
-      background-color var(--duration-normal) var(--ease-standard),
-      border-color var(--duration-normal) var(--ease-standard);
+    box-shadow: var(--shadow-card);
+  }
+
+  .storybook-card-interactive {
+    transition: border-color var(--duration-fast) var(--ease-standard);
   }
 
   .storybook-card-interactive:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-chunky-hover), var(--inner-sheen);
+    border-color: var(--border-chunky);
   }
 }
 
+/* Buttons and button-like links. The border follows the text colour, so it suits any fill. */
 .storybook-btn {
-  box-shadow: var(--shadow-chunky), var(--inner-sheen);
+  border-width: 1px;
+  border-color: color-mix(in srgb, currentColor 24%, transparent);
   transition:
-    transform var(--duration-fast) var(--ease-bouncy),
-    box-shadow var(--duration-fast) var(--ease-bouncy),
     background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
     filter var(--duration-fast) var(--ease-standard);
 }
 
 .storybook-btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-chunky-hover), var(--inner-sheen);
+  border-color: color-mix(in srgb, currentColor 50%, transparent);
+  filter: brightness(1.04);
 }
 
 .storybook-btn:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow: var(--shadow-chunky-active), var(--inner-sheen);
+  filter: brightness(0.94);
 }
 
 @keyframes pip-float {
@@ -221,21 +258,11 @@ h4,
 @keyframes pop-in {
   0% {
     opacity: 0;
-    transform: scale(0.95) translateY(6px);
+    transform: translateY(6px);
   }
   100% {
     opacity: 1;
     transform: scale(1) translateY(0);
-  }
-}
-
-@keyframes pulse-ring {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(13, 122, 112, 0.35), var(--shadow-chunky);
-  }
-  50% {
-    box-shadow: 0 0 0 7px rgba(13, 122, 112, 0), var(--shadow-chunky);
   }
 }
 
@@ -247,8 +274,21 @@ h4,
   animation: pop-in var(--duration-bouncy) var(--ease-bouncy) both;
 }
 
-.animate-pulse-ring {
-  animation: pulse-ring 2.6s ease-in-out infinite;
+@keyframes wiggle {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  30% {
+    transform: translateX(-3px);
+  }
+  70% {
+    transform: translateX(3px);
+  }
+}
+
+.animate-wiggle {
+  animation: wiggle 260ms ease-in-out 2;
 }
 
 /* Hide Blockly's floating flyout/workspace scrollbars while keeping smooth drag-to-pan */
@@ -258,42 +298,56 @@ h4,
   display: none !important;
 }
 
-/* Make Blockly's category sidebar chunky, colourful, and kid-friendly */
-.blocklyToolboxDiv {
-  padding: 10px 8px !important;
-  border-right: 2.5px solid var(--border-chunky) !important;
-  background-color: #f5ebd4 !important;
+/* The block toolbox: big labelled drawers, each with the colour of its blocks */
+.blocklyMainBackground {
+  fill: var(--bg-surface) !important;
+  stroke: none !important;
 }
 
-.blocklyTreeRow {
+.blocklyFlyoutBackground {
+  fill: var(--bg-surface-alt) !important;
+  fill-opacity: 0.97 !important;
+}
+
+.blocklyToolboxDiv,
+.blocklyToolbox {
+  padding: 8px !important;
+  background-color: var(--bg-surface-alt) !important;
+  color: var(--text-primary) !important;
+}
+
+/* Blockly paints the left edge with the drawer's colour, so only the rest is set here. */
+.blocklyTreeRow,
+.blocklyToolboxCategory {
   height: auto !important;
+  min-height: 44px;
   line-height: 1.3 !important;
-  padding: 10px 12px !important;
-  margin: 0 0 8px 0 !important;
-  border-radius: 14px !important;
-  border: 2px solid #1e2436 !important;
-  border-left-width: 8px !important;
-  background-color: #ffffff !important;
-  box-shadow: 0 3px 0 #1e2436 !important;
+  padding: 10px 14px !important;
+  margin: 0 0 6px 0 !important;
+  border-left-width: 10px !important;
+  border-radius: 10px !important;
+  background-color: var(--bg-surface) !important;
   cursor: pointer !important;
-  transition: transform 120ms ease, background-color 120ms ease !important;
 }
 
-.blocklyTreeRow:hover {
-  transform: translateY(-1px);
-  background-color: #fff8eb !important;
+.blocklyTreeRow:hover,
+.blocklyToolboxCategory:hover,
+.blocklyTreeSelected,
+.blocklyToolboxSelected {
+  background-color: var(--accent-info-bg) !important;
 }
 
-.blocklyTreeRow.blocklyTreeSelected {
-  background-color: #dff3ff !important;
-  transform: translateY(1px);
-}
-
-.blocklyTreeLabel {
+.blocklyTreeLabel,
+.blocklyToolboxCategoryLabel {
   font-family: var(--font-display) !important;
-  font-weight: 800 !important;
-  font-size: 14px !important;
-  color: #1a2030 !important;
+  font-weight: 600 !important;
+  font-size: 16px !important;
+  color: var(--text-primary) !important;
+}
+
+.blocklyTreeIcon,
+.blocklyToolboxCategoryIcon {
+  display: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

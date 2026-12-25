@@ -1,22 +1,16 @@
-import type { LessonData, WorldCurriculum } from "./curriculumTypes";
+import type { LessonData, RawLesson, WorldCurriculum } from "./curriculumTypes";
 import { EARLY_WORLD_LESSONS } from "./worlds/earlyWorlds";
+import { FOUNDATION_LESSONS, PRINT_STORE_RETURN } from "./worlds/foundationWorlds";
 import { CORE_PYTHON_LESSONS } from "./worlds/corePythonWorlds";
 import { ADVANCED_WORLD_LESSONS } from "./worlds/advancedWorlds";
 
 export * from "./curriculumTypes";
 
-export const ALL_LESSONS: LessonData[] = [
-  ...EARLY_WORLD_LESSONS,
-  ...CORE_PYTHON_LESSONS,
-  ...ADVANCED_WORLD_LESSONS,
-];
-
-export const LESSONS_BY_ID: Record<string, LessonData> = Object.fromEntries(
-  ALL_LESSONS.map((l) => [l.id, l]),
-);
-
-export const LESSON_SEQUENCE: string[] = ALL_LESSONS.map((l) => l.id);
-
+/**
+ * The course, in teaching order. This list is the only place that decides it:
+ * a lesson's world, number and neighbours all follow from here. An id never
+ * changes, because saved progress is stored under it.
+ */
 export const CURRICULUM_WORLDS: WorldCurriculum[] = [
   {
     id: "w01",
@@ -29,54 +23,54 @@ export const CURRICULUM_WORLDS: WorldCurriculum[] = [
     lessonIds: ["w01-l01", "w01-l02", "w01-l03", "w01-boss"],
   },
   {
-    id: "w02",
-    number: 2,
-    title: "Loop Jungle",
-    theme: "Patterns, Repeat blocks & loop structure (Blocks)",
-    mode: "Blocks",
-    bossProject: "Garden path in fewest blocks",
-    bossLessonId: "w02-boss",
-    lessonIds: ["w02-l01", "w02-l02", "w02-l03", "w02-l04", "w02-boss"],
-  },
-  {
-    id: "w03",
-    number: 3,
-    title: "Choice Castle",
-    theme: "True/false, if/else & simple variables (Blocks)",
-    mode: "Blocks",
-    bossProject: "The Castle Guard",
-    bossLessonId: "w03-boss",
-    lessonIds: ["w03-l01", "w03-l02", "w03-l03", "w03-boss"],
-  },
-  {
     id: "w04",
-    number: 4,
-    title: "Bridge to Python",
-    theme: "Blocks beside Python, print(), quotes & errors",
-    mode: "Bridge",
+    number: 2,
+    title: "Print Palace",
+    theme: "print, text, numbers and sums",
+    mode: "Python",
     bossProject: "Eid greeting card",
     bossLessonId: "w04-boss",
-    lessonIds: ["w04-l01", "w04-l02", "w04-l03", "w04-boss"],
+    lessonIds: ["w04-l01", "w04-l02", "w04-l03", "w04-l04", "w04-l05", "w04-boss"],
   },
   {
     id: "w05",
-    number: 5,
+    number: 3,
     title: "Variable Valley",
-    theme: "Variables, numbers, text, input() & conversion",
+    theme: "Variables, data types, maths, input and f-strings",
     mode: "Python",
     bossProject: "Mango shop bill calculator",
     bossLessonId: "w05-boss",
-    lessonIds: ["w05-l01", "w05-l02", "w05-l03", "w05-l04", "w05-boss"],
+    lessonIds: ["w05-l01", "w03-l03", "w05-l05", "w05-l02", "w05-l06", "w05-l03", "w05-l04", "w05-l07", "w05-boss"],
+  },
+  {
+    id: "w03",
+    number: 4,
+    title: "Choice Castle",
+    theme: "Comparing, True and False, if and else",
+    mode: "Python",
+    bossProject: "The Castle Guard",
+    bossLessonId: "w03-boss",
+    lessonIds: ["w06-l01", "w03-l01", "w03-l02", "w03-boss"],
   },
   {
     id: "w06",
-    number: 6,
+    number: 5,
     title: "Decision Desert",
     theme: "if, elif, else, comparisons & and/or",
     mode: "Python",
     bossProject: "Quiz game with a score",
     bossLessonId: "w06-boss",
-    lessonIds: ["w06-l01", "w06-l02", "w06-l03", "w06-l04", "w06-boss"],
+    lessonIds: ["w06-l02", "w06-l03", "w06-l04", "w06-boss"],
+  },
+  {
+    id: "w02",
+    number: 6,
+    title: "Loop Jungle",
+    theme: "Patterns, repeating and range",
+    mode: "Python",
+    bossProject: "Garden path in fewest blocks",
+    bossLessonId: "w02-boss",
+    lessonIds: ["w02-l01", "w02-l02", "w02-l03", "w02-l04", "w02-boss"],
   },
   {
     id: "w07",
@@ -106,7 +100,7 @@ export const CURRICULUM_WORLDS: WorldCurriculum[] = [
     mode: "Python",
     bossProject: "Multan tile pattern designer",
     bossLessonId: "w09-boss",
-    lessonIds: ["w09-l01", "w09-l02", "w09-l03", "w09-l04", "w09-l05", "w09-boss"],
+    lessonIds: ["w09-l01", "w09-l02", "w09-l03", "w09-l06", "w09-l04", "w09-l05", "w09-boss"],
   },
   {
     id: "w10",
@@ -158,9 +152,32 @@ export const CURRICULUM_WORLDS: WorldCurriculum[] = [
   },
 ];
 
-export function getWorldNumberForLesson(lessonId: string): number {
-  return LESSONS_BY_ID[lessonId]?.worldNumber ?? 1;
-}
+const RAW: Record<string, RawLesson> = Object.fromEntries(
+  [
+    ...EARLY_WORLD_LESSONS,
+    ...FOUNDATION_LESSONS,
+    PRINT_STORE_RETURN,
+    ...CORE_PYTHON_LESSONS,
+    ...ADVANCED_WORLD_LESSONS,
+  ].map((l) => [l.id, l]),
+);
+
+export const LESSON_SEQUENCE: string[] = CURRICULUM_WORLDS.flatMap((w) => w.lessonIds);
+
+export const ALL_LESSONS: LessonData[] = CURRICULUM_WORLDS.flatMap((w) =>
+  w.lessonIds.map((id, i) => ({
+    ...RAW[id],
+    worldId: w.id,
+    worldNumber: w.number,
+    worldTitle: `World ${w.number}: ${w.title}`,
+    orderLabel: `Lesson ${i + 1} of ${w.lessonIds.length}`,
+    nextLessonId: LESSON_SEQUENCE[LESSON_SEQUENCE.indexOf(id) + 1],
+  })),
+);
+
+export const LESSONS_BY_ID: Record<string, LessonData> = Object.fromEntries(
+  ALL_LESSONS.map((l) => [l.id, l]),
+);
 
 /**
  * Unlock rules (Plan Section 3.3 & B3):
@@ -182,7 +199,7 @@ export function isLessonUnlocked(
   if (
     lesson &&
     lesson.worldNumber <= placementWorld &&
-    lessonId === `${lesson.worldId}-l01`
+    CURRICULUM_WORLDS[lesson.worldNumber - 1].lessonIds[0] === lessonId
   ) {
     return true;
   }
@@ -200,9 +217,7 @@ export function getNextLessonId(
     placementWorld > 1
       ? Math.max(
           0,
-          LESSON_SEQUENCE.findIndex((id) =>
-            id.startsWith(`w${String(placementWorld).padStart(2, "0")}-`),
-          ),
+          LESSON_SEQUENCE.indexOf(CURRICULUM_WORLDS[placementWorld - 1]?.lessonIds[0]),
         )
       : 0;
 

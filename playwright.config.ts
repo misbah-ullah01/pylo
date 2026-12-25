@@ -10,6 +10,8 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:3100",
     trace: "on-first-retry",
+    // A click that can never happen should fail quickly, not use up the whole test.
+    actionTimeout: 15_000,
   },
   projects: [
     {

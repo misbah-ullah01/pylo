@@ -1,20 +1,30 @@
 import type { Metadata } from "next";
-import { Baloo_2, Nunito } from "next/font/google";
+import {
+  Atkinson_Hyperlegible_Mono,
+  Atkinson_Hyperlegible_Next,
+  Lexend,
+} from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ui/ThemeProvider";
 import { SessionProvider } from "@/components/auth/SessionProvider";
+import { ALL_LESSONS } from "@/data/curriculum";
 
-const baloo2 = Baloo_2({
+// Lexend and Atkinson Hyperlegible were both designed to make reading easier.
+const lexend = Lexend({
   subsets: ["latin"],
-  weight: ["600", "700", "800"],
-  variable: "--font-baloo-2",
+  variable: "--font-lexend",
   display: "swap",
 });
 
-const nunito = Nunito({
+const atkinson = Atkinson_Hyperlegible_Next({
   subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-nunito",
+  variable: "--font-atkinson",
+  display: "swap",
+});
+
+const atkinsonMono = Atkinson_Hyperlegible_Mono({
+  subsets: ["latin"],
+  variable: "--font-atkinson-mono",
   display: "swap",
 });
 
@@ -24,7 +34,7 @@ export const metadata: Metadata = {
     template: "%s | Pylo",
   },
   description:
-    "Learn Python step by step for free with interactive robot puzzles, visual blocks, and a safe browser Python playground for grades 4-7.",
+    `A free Python course for grades 6 to 8. Short illustrated lectures, code you can run in the browser, and ${ALL_LESSONS.length} lessons from first steps to AI.`,
 };
 
 const themeInitScript = `
@@ -51,7 +61,7 @@ export default function RootLayout({
       lang="en"
       data-theme="light"
       suppressHydrationWarning
-      className={`${baloo2.variable} ${nunito.variable}`}
+      className={`${lexend.variable} ${atkinson.variable} ${atkinsonMono.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />

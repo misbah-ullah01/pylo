@@ -325,12 +325,14 @@ def _pylo_analyze_ast(code):
         elif isinstance(node, ast.While):
             feats.add("while")
             feats.add("loop")
-        elif isinstance(node, ast.If):
+        elif isinstance(node, (ast.If, ast.IfExp)):
             feats.add("if")
         elif isinstance(node, ast.FunctionDef):
             feats.add("def")
         elif isinstance(node, ast.Return):
             feats.add("return")
+        elif isinstance(node, ast.JoinedStr):
+            feats.add("fstring")
         elif isinstance(node, ast.List):
             feats.add("list")
         elif isinstance(node, (ast.Assign, ast.AugAssign)):
@@ -364,8 +366,7 @@ def _pylo_run_test_case(code, stdin_text):
     old_stdin = sys.stdin
 
     def _test_input(prompt=""):
-        if prompt:
-            writer.write(str(prompt))
+        # The question is not part of the answer, so learners may word it freely.
         line = stdin_stream.readline()
         if line == "":
             raise EOFError("No more test input lines available")
@@ -632,6 +633,7 @@ self.onmessage = async (event) => {
         list: "Store your items in a Python list using square brackets [ ].",
         assign: "Store your value in a variable first using =.",
         input: "Ask the user for input using input() instead of hardcoding the answer.",
+        fstring: "Your output works, but try it with an f-string: put f before the quote and { } around each value.",
         import_random: "Import Python's random module to generate random numbers.",
         import_turtle: "Import turtle so your program draws on the canvas!",
         turtle: "Your message is right, but I don't see the drawing yet! Use turtle.forward() and turns inside your loop.",
@@ -658,6 +660,9 @@ self.onmessage = async (event) => {
           methodFeedback =
             (methodCheck.customMissingFeedback && methodCheck.customMissingFeedback.turtle) ||
             defaultMsgs.turtle;
+        } else if (tcRule.maxSegments && lines.length > tcRule.maxSegments) {
+          methodPassed = false;
+          methodFeedback = `Your drawing has ${lines.length} sides, but this shape needs ${tcRule.maxSegments}. Check the number in range().`;
         } else if (typeof tcRule.expectedLength === "number") {
           const tol = typeof tcRule.tolerance === "number" ? tcRule.tolerance : 2;
           const okLens = lines.every((seg) => {

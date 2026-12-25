@@ -26,7 +26,7 @@ test.describe("PRIMM Accounts, Parent Control Panel, Unique Usernames & Admin Da
     await expect(page.getByRole("link", { name: "Parent Panel" })).toHaveCount(0);
 
     // Switch tabs — session persists cleanly
-    await page.getByRole("link", { name: "World Map" }).first().click();
+    await page.getByRole("link", { name: "Lessons" }).click();
     await expect(page).toHaveURL(/\/map/);
     await expect(page.getByTestId("map-stars-count")).toContainText("0 Stars");
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
@@ -51,7 +51,7 @@ test.describe("PRIMM Accounts, Parent Control Panel, Unique Usernames & Admin Da
     await page.getByRole("button", { name: "Create Parent Account" }).click();
 
     await expect(page).toHaveURL(/\/parent/, { timeout: 15_000 });
-    await expect(page.getByText("Family Learning Reports")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Family Learning Reports" })).toBeVisible();
 
     // Register a child
     await page.getByRole("button", { name: "Register Child" }).click();
@@ -61,6 +61,13 @@ test.describe("PRIMM Accounts, Parent Control Panel, Unique Usernames & Admin Da
     await page.getByLabel(/Password/i).fill("HamzaPass123!");
     await page.getByRole("button", { name: "Create Child Account" }).click();
 
-    await expect(page.getByText(`@hamza_kid_${ts}`)).toBeVisible();
+    await expect(page.getByRole("status")).toContainText(`Registered Hamza (@hamza_kid_${ts})`);
+    await expect(page.getByText(`@hamza_kid_${ts} •`)).toBeVisible();
+
+    // Reset the child's password
+    await page.getByRole("button", { name: "Reset Password" }).click();
+    await page.getByLabel("New password").fill("HamzaNewPass456!");
+    await page.getByRole("button", { name: "Save New Password" }).click();
+    await expect(page.getByRole("status")).toContainText("Password updated for Hamza");
   });
 });

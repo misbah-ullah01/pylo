@@ -1,361 +1,221 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
-import {
-  Maximize2,
-  Minimize2,
-  PanelRightClose,
-  PanelRightOpen,
-  Play,
-  RotateCcw,
-  Save,
-  Sparkles,
-  Square,
-} from "lucide-react";
-import { AppHeader } from "@/components/ui/AppHeader";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Tabs } from "@/components/ui/Tabs";
+import React, { useEffect, useRef, useState } from "react";
+import { Maximize2, Minimize2, Play, Square } from "lucide-react";
+import { Blocks, ViewSwitch, type CodeView } from "@/components/playground/Blocks";
 import { CodeEditor } from "@/components/playground/CodeEditor";
 import { InteractiveConsole } from "@/components/playground/InteractiveConsole";
 import { TurtleCanvas } from "@/components/playground/TurtleCanvas";
-import {
-  clearDraft,
-  loadDraft,
-  pruneExpiredDrafts,
-  saveDraft,
-} from "@/lib/playground/draftStorage";
+import { AppHeader } from "@/components/ui/AppHeader";
+import { Button } from "@/components/ui/Button";
+import { PLAYGROUND_EXAMPLES } from "@/data/playgroundExamples";
+import { ALL_GROUPS } from "@/lib/blocks/groups";
+import { pythonToBlocks } from "@/lib/blocks/pythonToBlocks";
+import { loadDraft, pruneExpiredDrafts, saveDraft } from "@/lib/playground/draftStorage";
 import { usePyodideRunner } from "@/lib/playground/usePyodideRunner";
 
-const BlocklyWorkspace = dynamic(
-  () =>
-    import("@/components/playground/BlocklyWorkspace").then(
-      (mod) => mod.BlocklyWorkspace,
-    ),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="h-[460px] rounded-[var(--radius-md)] bg-surface-alt border-2 border-outline flex items-center justify-center font-display font-bold">
-        Loading Blocks…
-      </div>
-    ),
-  },
-);
+const PYTHON_DRAFT = "studio:python";
+const BLOCKS_DRAFT = "studio:blocks";
+const FIRST_PROGRAM = PLAYGROUND_EXAMPLES[0].code;
 
-const STUDIO_PRESETS = [
-  {
-    id: "square",
-    label: "Square Garden",
-    code: `import turtle
-
-t = turtle.Turtle()
-t.color("#0d7a70")
-for side in range(4):
-    t.forward(70)
-    t.right(90)
-print("Garden bed ready!")
-`,
-  },
-  {
-    id: "star",
-    label: "Golden Star",
-    code: `import turtle
-
-t = turtle.Turtle()
-t.color("#f59e0b")
-for point in range(5):
-    t.forward(90)
-    t.right(144)
-print("Twinkle star drawn!")
-`,
-  },
-  {
-    id: "salam",
-    label: "Say Salam",
-    code: `print("Salam from Pylo!")
-print("I am learning Python step by step.")
-`,
-  },
-  {
-    id: "ask-name",
-    label: "Ask My Name",
-    code: `name = input("What is your name? ")
-print("Welcome to Pylo,", name + "!")
-`,
-  },
-];
-
-const DEFAULT_STUDIO_PYTHON = STUDIO_PRESETS[0].code;
-const PYTHON_DRAFT_SCOPE = "studio:python";
-const BLOCKS_DRAFT_SCOPE = "studio:blocks";
+function readBlocksDraft(): object | null {
+  try {
+    return JSON.parse(loadDraft(BLOCKS_DRAFT) ?? "null");
+  } catch {
+    return null;
+  }
+}
 
 export default function PlaygroundPage() {
-  const [mode, setMode] = useState("blocks");
-  const [pythonCode, setPythonCode] = useState(DEFAULT_STUDIO_PYTHON);
-  const [blocksPythonCode, setBlocksPythonCode] = useState("");
-  const [savedBlocksJson, setSavedBlocksJson] = useState<string | null>(null);
-  const [draftNotice, setDraftNotice] = useState<string | null>(null);
-  const [isFullScreen, setIsFullScreen] = useState(false);
-  const [showOutputWidget, setShowOutputWidget] = useState(true);
+  const [view, setView] = useState<CodeView>("blocks");
+  const [python, setPython] = useState(FIRST_PROGRAM);
+  const [blocksPython, setBlocksPython] = useState("");
+  // The blocks to open, and a number that changes whenever new ones should load.
+  const [opened, setOpened] = useState<{ n: number; blocks: object | null } | null>(null);
+  // Edited since the last switch. Only then does switching carry the program over.
+  const [edited, setEdited] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [before, setBefore] = useState<{ view: CodeView; python: string; blocks: object | null } | null>(null);
+  const [big, setBig] = useState(false);
+  const result = useRef<HTMLElement | null>(null);
 
-  const { state: runner, runCode, stop, submitInput, clearOutput } =
-    usePyodideRunner();
+  const { state: runner, runCode, stop, submitInput, clearOutput } = usePyodideRunner();
 
   useEffect(() => {
     pruneExpiredDrafts();
-    const savedPy = loadDraft(PYTHON_DRAFT_SCOPE);
-    if (savedPy !== null) {
-      setPythonCode(savedPy);
-    }
-    const savedBlocks = loadDraft(BLOCKS_DRAFT_SCOPE);
-    if (savedBlocks !== null) {
-      setSavedBlocksJson(savedBlocks);
-    }
+    const saved = loadDraft(PYTHON_DRAFT);
+    if (saved !== null) setPython(saved);
+    setOpened({ n: 0, blocks: readBlocksDraft() ?? pythonToBlocks(FIRST_PROGRAM) });
   }, []);
 
-  const handlePythonChange = (next: string) => {
-    setPythonCode(next);
-    saveDraft(PYTHON_DRAFT_SCOPE, next);
+  const code = view === "blocks" ? blocksPython : python;
+  const busy = runner.status === "running" || runner.status === "waiting-input";
+  const draws = code.includes("turtle") || runner.turtleCommands.some((c) => c.op === "line");
+
+  const run = () => {
+    runCode(code);
+    // On a phone the result is below the program, so bring it into view.
+    if (window.innerWidth < 1024) result.current?.scrollIntoView({ behavior: "smooth" });
   };
 
-  const handleBlocksJsonChange = (json: string) => {
-    saveDraft(BLOCKS_DRAFT_SCOPE, json);
+  const changePython = (next: string) => {
+    setPython(next);
+    saveDraft(PYTHON_DRAFT, next);
+    setEdited(true);
+    setNote(null);
+  };
+  const loadBlocks = (blocks: object | null) => setOpened((o) => ({ n: (o?.n ?? 0) + 1, blocks }));
+
+  const showAs = (next: CodeView) => {
+    if (next === view) return;
+    setNote(null);
+    if (edited && next === "python") {
+      setPython(blocksPython);
+      saveDraft(PYTHON_DRAFT, blocksPython);
+    } else if (next === "blocks") {
+      const made = edited ? pythonToBlocks(python) : readBlocksDraft();
+      if (!made && edited) {
+        setNote("This program can't be shown as blocks. It has a typing mistake, or uses something there is no block for yet.");
+        return;
+      }
+      loadBlocks(made ?? pythonToBlocks(FIRST_PROGRAM));
+    }
+    setEdited(false);
+    setView(next);
   };
 
-  const activeCode = mode === "blocks" ? blocksPythonCode : pythonCode;
-  const isBusy =
-    runner.status === "running" || runner.status === "waiting-input";
+  /** Opens a program in whichever view is showing. */
+  const openProgram = (label: string, source: string) => {
+    setBefore({ view, python, blocks: readBlocksDraft() });
+    if (view === "blocks") loadBlocks(pythonToBlocks(source));
+    else {
+      setPython(source);
+      saveDraft(PYTHON_DRAFT, source);
+    }
+    setEdited(true);
+    clearOutput();
+    setNote(label);
+  };
+  const bringBack = () => {
+    if (!before) return;
+    setPython(before.python);
+    saveDraft(PYTHON_DRAFT, before.python);
+    loadBlocks(before.blocks);
+    setView(before.view);
+    setEdited(true);
+    setBefore(null);
+    setNote(null);
+  };
 
   return (
-    <div
-      className={
-        isFullScreen
-          ? "fixed inset-0 z-50 bg-canvas text-ink overflow-y-auto flex flex-col"
-          : "min-h-screen text-ink"
-      }
-    >
-      {!isFullScreen && <AppHeader />}
+    <div className={big ? "fixed inset-0 z-50 bg-canvas text-ink overflow-y-auto" : "min-h-screen text-ink"}>
+      {!big && <AppHeader sticky={false} />}
 
-      <main
-        className={`w-full mx-auto px-4 sm:px-6 py-5 space-y-4 flex-1 flex flex-col ${
-          isFullScreen ? "max-w-none" : "max-w-[1440px]"
-        }`}
-      >
-        {/* Top Action Bar */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-              Private Creative Studio • Runs 100% in your browser • Draft saved
-              for 30 days
-            </p>
-            <h1 className="text-2xl sm:text-3xl font-display font-extrabold">
-              Pylo Playground
-            </h1>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="success"
-              onClick={() => {
-                setShowOutputWidget(true);
-                runCode(activeCode);
-              }}
-              disabled={runner.status === "loading" || isBusy}
-            >
-              <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-              Run
+      <main className="w-full max-w-[1500px] mx-auto px-4 sm:px-6 py-5 space-y-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <h1 className="w-full sm:w-auto text-3xl font-display font-extrabold mr-auto">Playground</h1>
+          <ViewSwitch view={view} onChange={showAs} />
+          <select
+            aria-label="Open an example"
+            value=""
+            onChange={(e) => {
+              const pick = PLAYGROUND_EXAMPLES.find((x) => x.label === e.target.value);
+              openProgram(pick ? `Opened: ${pick.label}.` : "A fresh start.", pick?.code ?? "");
+            }}
+            className="min-h-[44px] px-3 rounded-[var(--radius-md)] border border-outline bg-surface text-ink font-bold cursor-pointer"
+          >
+            <option value="" disabled>
+              Open an example
+            </option>
+            {PLAYGROUND_EXAMPLES.map((x) => (
+              <option key={x.label}>{x.label}</option>
+            ))}
+            <option>Empty program</option>
+          </select>
+          <div className="hidden lg:block">
+            <Button variant="secondary" onClick={() => setBig(!big)}>
+              {big ? <Minimize2 className="w-5 h-5" aria-hidden="true" /> : <Maximize2 className="w-5 h-5" aria-hidden="true" />}
+              {big ? "Smaller" : "Full screen"}
             </Button>
-            <Button variant="danger" onClick={stop} disabled={!isBusy}>
-              <Square className="w-4 h-4 fill-current" aria-hidden="true" />
+          </div>
+          {busy ? (
+            <Button variant="danger" className="min-w-28" onClick={stop}>
+              <Square className="w-5 h-5 fill-current" aria-hidden="true" />
               Stop
             </Button>
-            <Button
-              variant="secondary"
-              onClick={() => setShowOutputWidget((prev) => !prev)}
-            >
-              {showOutputWidget ? (
-                <PanelRightClose className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <PanelRightOpen className="w-4 h-4" aria-hidden="true" />
-              )}
-              {showOutputWidget ? "Hide Output" : "Output Widget"}
+          ) : (
+            <Button className="min-w-28" disabled={runner.status === "loading"} onClick={run}>
+              <Play className="w-5 h-5 fill-current" aria-hidden="true" />
+              Run
             </Button>
-            <Button
-              variant="secondary"
-              onClick={() => setIsFullScreen((prev) => !prev)}
-            >
-              {isFullScreen ? (
-                <Minimize2 className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <Maximize2 className="w-4 h-4" aria-hidden="true" />
-              )}
-              {isFullScreen ? "Exit Full Screen" : "Full Screen"}
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                saveDraft(PYTHON_DRAFT_SCOPE, pythonCode);
-                setDraftNotice("Saved locally in this browser for 30 days.");
-              }}
-            >
-              <Save className="w-4 h-4" aria-hidden="true" />
-              Save
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                clearDraft(PYTHON_DRAFT_SCOPE);
-                setPythonCode(DEFAULT_STUDIO_PYTHON);
-                clearOutput();
-                setDraftNotice("Reset to starter sketch.");
-              }}
-            >
-              <RotateCcw className="w-4 h-4" aria-hidden="true" />
-              Reset
-            </Button>
-          </div>
+          )}
         </div>
 
-        {/* One-Click Presets */}
-        {!isFullScreen && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-ink-muted mr-1">
-              <Sparkles className="w-4 h-4 text-gold" aria-hidden="true" />
-              Try an Idea:
-            </span>
-            {STUDIO_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => {
-                  setMode("python");
-                  handlePythonChange(preset.code);
-                  setDraftNotice(
-                    `Loaded "${preset.label}" — press Run to try it!`,
-                  );
-                }}
-                className="min-h-[44px] px-3.5 rounded-full bg-surface text-ink border-2 border-outline storybook-btn font-display font-extrabold text-xs sm:text-sm cursor-pointer"
-              >
-                {preset.label}
+        {note && (
+          <p role="status" className="flex flex-wrap items-center gap-x-3 px-4 py-1 rounded-[var(--radius-md)] bg-gold-bg text-gold-text">
+            <span className="py-2">{note}</span>
+            {before && (
+              <button type="button" onClick={bringBack} className="min-h-[44px] font-bold underline cursor-pointer">
+                Bring back my program
               </button>
-            ))}
-          </div>
-        )}
-
-        {draftNotice && (
-          <p
-            role="status"
-            className="text-xs font-extrabold px-3.5 py-2 rounded-[var(--radius-sm)] bg-success-bg border-2 border-success text-ink self-start"
-          >
-            {draftNotice}
+            )}
           </p>
         )}
 
-        {/* Scalable Workspace + Toggleable Output Widget */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start flex-1">
-          <div
-            className={
-              showOutputWidget ? "lg:col-span-8" : "lg:col-span-12"
-            }
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_23rem] items-start">
+          <section
+            aria-label="Your program"
+            className="min-w-0 rounded-[var(--radius-lg)] border border-outline bg-surface overflow-hidden"
           >
-            <Tabs
-              ariaLabel="Coding mode"
-              activeId={mode}
-              onChange={setMode}
-              items={[
-                {
-                  id: "blocks",
-                  label: "Blocks + Live Python",
-                  content: (
-                    <BlocklyWorkspace
-                      onCodeChange={setBlocksPythonCode}
-                      savedWorkspaceJson={savedBlocksJson}
-                      onWorkspaceJsonChange={handleBlocksJsonChange}
-                      isFullScreen={isFullScreen}
-                    />
-                  ),
-                },
-                {
-                  id: "python",
-                  label: "Python Code",
-                  content: (
-                    <div className="space-y-4">
-                      <Card padded={false} className="overflow-hidden">
-                        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-surface-alt border-b-2 border-outline">
-                          <span className="font-mono font-bold text-xs px-2.5 py-0.5 rounded-full bg-surface border border-outline">
-                            garden_sketch.py
-                          </span>
-                          <div className="flex items-center gap-2">
-                            {blocksPythonCode.trim() && (
-                              <Button
-                                variant="secondary"
-                                className="text-xs px-3 py-1"
-                                onClick={() => {
-                                  handlePythonChange(blocksPythonCode);
-                                  setDraftNotice(
-                                    "Copied your Blocks Python into the editor!",
-                                  );
-                                }}
-                              >
-                                Import From Blocks
-                              </Button>
-                            )}
-                            <span className="text-xs font-extrabold text-ink-muted">
-                              5s limit • 10k char cap
-                            </span>
-                          </div>
-                        </div>
-                        <CodeEditor
-                          value={pythonCode}
-                          onChange={handlePythonChange}
-                          errorLine={runner.error?.lineNumber ?? null}
-                          ariaLabel="Playground Python editor"
-                          minHeight={isFullScreen ? "480px" : "340px"}
-                        />
-                      </Card>
-
-                      <Card padded={false} className="overflow-hidden">
-                        <div className="px-4 py-2 bg-surface-alt border-b-2 border-outline font-display font-extrabold text-xs">
-                          Live Python Generated by Your Blocks (Read-Only)
-                        </div>
-                        <pre
-                          tabIndex={0}
-                          data-testid="blockly-live-python"
-                          className="p-3.5 bg-code-bg text-[var(--text-on-code)] font-mono text-xs sm:text-sm overflow-x-auto whitespace-pre-wrap"
-                        >
-                          <code>
-                            {blocksPythonCode.trim() ||
-                              "# Snap blocks in the Blocks tab to see live Python here!"}
-                          </code>
-                        </pre>
-                      </Card>
-                    </div>
-                  ),
-                },
-              ]}
-            />
-          </div>
-
-          {/* Dockable Output & Turtle Widget */}
-          {showOutputWidget && (
-            <aside
-              aria-label="Output widget"
-              className="lg:col-span-4 space-y-4"
-            >
-              <Card className="space-y-3">
-                <h2 className="text-lg font-display font-extrabold">
-                  Turtle Canvas
-                </h2>
-                <TurtleCanvas commands={runner.turtleCommands} />
-              </Card>
-
-              <InteractiveConsole
-                runner={runner}
-                onSubmitInput={submitInput}
+            {view === "blocks" ? (
+              <div className={`${big ? "h-[calc(100dvh-7rem)]" : "h-[calc(100dvh-13rem)]"} min-h-[440px]`}>
+                {opened && (
+                  <Blocks
+                    key={opened.n}
+                    initial={opened.blocks}
+                    groups={ALL_GROUPS}
+                    size="fill"
+                    onChange={(made, json, opening) => {
+                      setBlocksPython(made);
+                      if (opening && opened.n === 0) return;
+                      saveDraft(BLOCKS_DRAFT, json);
+                      if (!opening) {
+                        setEdited(true);
+                        setNote(null);
+                      }
+                    }}
+                  />
+                )}
+              </div>
+            ) : (
+              <CodeEditor
+                value={python}
+                onChange={changePython}
+                errorLine={runner.error?.lineNumber ?? null}
+                ariaLabel="Playground Python editor"
+                minHeight="460px"
               />
-            </aside>
-          )}
+            )}
+          </section>
+
+          <aside ref={result} aria-label="Result" className="scroll-mt-4 min-w-0 space-y-4 lg:sticky lg:top-4">
+            {draws && <TurtleCanvas commands={runner.turtleCommands} />}
+            <InteractiveConsole runner={runner} onSubmitInput={submitInput} />
+            {view === "blocks" && (
+              <section aria-labelledby="live-python" className="rounded-[var(--radius-lg)] border border-outline bg-surface p-4 space-y-2">
+                <h2 id="live-python" className="font-display font-bold text-lg">
+                  Your blocks in Python
+                </h2>
+                <pre
+                  data-testid="blockly-live-python"
+                  className="font-mono text-base whitespace-pre-wrap [overflow-wrap:anywhere]"
+                >
+                  {blocksPython.trim() || "Drag a block in and its Python appears here."}
+                </pre>
+              </section>
+            )}
+            <p className="text-ink-muted">Your work is saved in this browser for 30 days.</p>
+          </aside>
         </div>
       </main>
     </div>

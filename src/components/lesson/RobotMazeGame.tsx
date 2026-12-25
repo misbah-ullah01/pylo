@@ -84,8 +84,8 @@ function countTotalBlocks(blocks: RobotBlock[]): number {
 }
 
 const DEFAULT_HOME_MAZE: MazeConfig = {
-  title: "Interactive Game: Guide Pip's Robot!",
-  subtitle: "Snap blocks together, insert or reorder steps in place, and press Run!",
+  title: "Get the robot to the flag",
+  subtitle: "Add steps, then press Run. If it goes wrong, change one step and try again.",
   gridSize: 4,
   start: { x: 0, y: 2, dir: 0 },
   goal: { x: 2, y: 1 },
@@ -401,35 +401,35 @@ export function RobotMazeGame({
   const rotationDeg = pos.dir * 90;
 
   return (
-    <div className="rounded-2xl bg-surface border-2 border-outline-subtle p-4 sm:p-5 space-y-4 shadow-sm">
+    <div className="rounded-2xl bg-surface border border-outline-subtle p-4 sm:p-6 space-y-5 @container">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-lg font-display font-extrabold text-ink">
             {config.title}
           </h3>
-          <p className="text-xs sm:text-sm font-semibold text-ink-muted">
+          <p className="text-base font-semibold text-ink-muted">
             {config.subtitle}
           </p>
         </div>
         <div className="flex items-center gap-2">
           {config.maxBlocksToPass && (
-            <span className="text-xs font-extrabold px-2.5 py-1 rounded-full bg-gold-bg text-gold-text border border-outline">
+            <span className="text-sm font-extrabold px-2.5 py-1 rounded-full bg-gold-bg text-gold-text border border-outline">
               Goal: ≤ {config.maxBlocksToPass} blocks
             </span>
           )}
-          <span className="text-xs font-extrabold px-2.5 py-1 rounded-full bg-surface-alt border border-outline-subtle">
+          <span className="text-sm font-extrabold px-2.5 py-1 rounded-full bg-surface-alt border border-outline-subtle">
             {totalBlocks}/{config.maxSteps} blocks
           </span>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 @2xl:grid-cols-12 gap-5 items-start">
         {/* Interactive Grid Board */}
-        <div className="lg:col-span-5 flex flex-col items-center gap-3">
+        <div className="@2xl:col-span-5 flex flex-col items-center gap-3">
           <div
-            role="grid"
+            role="group"
             aria-label="Robot village grid"
-            className="grid gap-1.5 p-2.5 rounded-2xl bg-surface-alt border-2 border-outline"
+            className="grid gap-1.5 p-2.5 rounded-2xl bg-surface-alt border border-outline"
             style={{
               gridTemplateColumns: `repeat(${config.gridSize}, minmax(0, 1fr))`,
             }}
@@ -469,7 +469,7 @@ export function RobotMazeGame({
                     {isPredicted && (
                       <span
                         title="Your prediction"
-                        className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-violet text-white text-[10px] font-black flex items-center justify-center"
+                        className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-violet text-white text-sm font-black flex items-center justify-center"
                       >
                         ?
                       </span>
@@ -508,7 +508,7 @@ export function RobotMazeGame({
           <div
             role="status"
             aria-live="polite"
-            className={`w-full text-center text-xs sm:text-sm font-extrabold px-3 py-2 rounded-xl border-2 ${
+            className={`w-full text-center text-base font-extrabold px-3 py-2 rounded-xl border-2 ${
               status === "won"
                 ? "bg-success-bg border-success text-ink"
                 : status === "bumped"
@@ -521,10 +521,10 @@ export function RobotMazeGame({
         </div>
 
         {/* Block Palette & In-Place Editable Program */}
-        <div className="lg:col-span-7 space-y-3.5">
+        <div className="@2xl:col-span-7 space-y-3.5">
           {!predictMode && (
             <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted mb-2">
+              <p className="text-sm font-extrabold text-ink-muted mb-2">
                 1. Tap Blocks to Add{" "}
                 {editingRepeatId
                   ? "(adding INSIDE Repeat block — click Done when finished)"
@@ -602,14 +602,14 @@ export function RobotMazeGame({
           {/* Program Sequence with In-Place Insert, Reorder & Delete (Fixes B5!) */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
+              <p className="text-sm font-extrabold text-ink-muted">
                 {predictMode ? "Program to Predict" : "2. Your Program (reorder, edit, or insert in place)"}
               </p>
               {!predictMode && insertIndex !== null && (
                 <button
                   type="button"
                   onClick={() => setInsertIndex(null)}
-                  className="text-xs font-extrabold text-primary underline cursor-pointer"
+                  className="text-sm font-bold text-primary underline cursor-pointer min-h-[44px]"
                 >
                   Insert at end instead
                 </button>
@@ -618,7 +618,7 @@ export function RobotMazeGame({
 
             <div className="min-h-[76px] p-3 rounded-xl bg-surface-alt border-2 border-outline-subtle space-y-2">
               {blocks.length === 0 ? (
-                <p className="text-xs font-bold text-ink-muted">
+                <p className="text-sm font-bold text-ink-muted">
                   No steps yet — tap Forward, Turn, or Repeat above!
                 </p>
               ) : (
@@ -628,12 +628,12 @@ export function RobotMazeGame({
                   return (
                     <div key={block.id} className="space-y-1">
                       {!predictMode && insertIndex === idx && (
-                        <div className="text-[11px] font-extrabold text-primary px-2 py-0.5 rounded bg-primary/10 border border-dashed border-primary">
+                        <div className="text-sm font-extrabold text-primary px-2 py-0.5 rounded bg-primary/10 border border-dashed border-primary">
                           ↓ Next block will insert right here (Step {idx + 1})
                         </div>
                       )}
                       <div
-                        className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border-2 text-xs font-extrabold transition-all ${
+                        className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border-2 text-sm font-extrabold transition-all ${
                           isRunningThis
                             ? "ring-2 ring-gold scale-[1.01] border-gold bg-gold-bg/40"
                             : block.kind === "repeat"
@@ -644,7 +644,7 @@ export function RobotMazeGame({
                         }`}
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-surface-alt border border-outline-subtle text-[11px]">
+                          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-surface-alt border border-outline-subtle text-sm">
                             {idx + 1}
                           </span>
                           {block.kind === "forward" && <span>Step Forward</span>}
@@ -698,7 +698,7 @@ export function RobotMazeGame({
                                         ),
                                       )
                                     }
-                                    className="px-2 py-0.5 rounded-md bg-surface border border-outline text-[11px] font-bold cursor-pointer hover:bg-danger-soft"
+                                    className="min-h-[44px] px-3 rounded-md bg-surface border border-outline text-sm font-bold cursor-pointer hover:bg-danger-soft"
                                     title={predictMode ? undefined : "Tap to remove from loop"}
                                   >
                                     {inner === "forward"
@@ -715,7 +715,7 @@ export function RobotMazeGame({
                                   onClick={() =>
                                     setEditingRepeatId(isEditingThis ? null : block.id)
                                   }
-                                  className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold border cursor-pointer ${
+                                  className={`px-2 py-0.5 rounded-md text-sm font-extrabold border cursor-pointer ${
                                     isEditingThis
                                       ? "bg-primary text-primary-fg border-outline"
                                       : "bg-surface text-primary border-primary"
@@ -763,7 +763,7 @@ export function RobotMazeGame({
                               onClick={() => moveBlock(idx, -1)}
                               disabled={idx === 0 || running}
                               aria-label="Move step earlier"
-                              className="p-1 rounded bg-surface-alt border border-outline-subtle disabled:opacity-40 cursor-pointer"
+                              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded bg-surface-alt border border-outline-subtle disabled:opacity-40 cursor-pointer"
                             >
                               <ArrowLeft className="w-3.5 h-3.5" />
                             </button>
@@ -772,7 +772,7 @@ export function RobotMazeGame({
                               onClick={() => moveBlock(idx, 1)}
                               disabled={idx === blocks.length - 1 || running}
                               aria-label="Move step later"
-                              className="p-1 rounded bg-surface-alt border border-outline-subtle disabled:opacity-40 cursor-pointer"
+                              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded bg-surface-alt border border-outline-subtle disabled:opacity-40 cursor-pointer"
                             >
                               <ArrowRight className="w-3.5 h-3.5" />
                             </button>
@@ -781,7 +781,7 @@ export function RobotMazeGame({
                               onClick={() => removeBlock(idx)}
                               disabled={running}
                               aria-label="Remove step"
-                              className="p-1 rounded bg-danger-soft text-danger border border-danger/40 cursor-pointer"
+                              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded bg-danger-soft text-danger border border-danger/40 cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -830,7 +830,7 @@ export function RobotMazeGame({
           </div>
 
           {showHint && (
-            <div className="p-3 rounded-xl bg-info-bg border border-primary/40 text-xs sm:text-sm font-bold text-ink flex items-start gap-2">
+            <div className="p-3 rounded-xl bg-info-bg border border-primary/40 text-base font-bold text-ink flex items-start gap-2">
               <Sparkles className="w-4 h-4 text-primary shrink-0 mt-0.5" />
               <span>{config.hint}</span>
             </div>

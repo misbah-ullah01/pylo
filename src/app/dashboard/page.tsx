@@ -1,261 +1,137 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 import Link from "next/link";
-import {
-  Award,
-  BookOpen,
-  Flame,
-  Play,
-  RotateCcw,
-  Snowflake,
-  Star,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { AppHeader } from "@/components/ui/AppHeader";
-import { Card } from "@/components/ui/Card";
 import { ChildAvatar } from "@/components/ui/ChildAvatar";
 import { ProgressStars } from "@/components/ui/ProgressStars";
+import { linkSolid } from "@/components/ui/linkStyles";
 import {
-  CURRICULUM_WORLDS,
   LESSONS_BY_ID,
   LESSON_SEQUENCE,
   getNextLessonId,
 } from "@/data/curriculum";
-import {
-  createEmptyLearningState,
-  loadLocalLearningState,
-  type ChildLearningState,
-} from "@/lib/progress/localProgress";
+import { useLearningState } from "@/lib/progress/useLearningState";
+
+function Bar({ value, max, label }: { value: number; max: number; label: string }) {
+  return (
+    <div
+      role="progressbar"
+      aria-label={label}
+      aria-valuenow={value}
+      aria-valuemin={0}
+      aria-valuemax={max}
+      className="h-2.5 rounded-full bg-surface-alt border border-outline-subtle overflow-hidden"
+    >
+      <div className="h-full bg-primary" style={{ width: `${(value / max) * 100}%` }} />
+    </div>
+  );
+}
 
 export default function StudentDashboardPage() {
-  const [learning, setLearning] = useState<ChildLearningState>(
-    createEmptyLearningState,
-  );
-  const [loaded, setLoaded] = useState(false);
+  const { learning, loaded } = useLearningState();
 
-  useEffect(() => {
-    let active = true;
-    fetch("/api/progress", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!active) return;
-        if (data?.authenticated && data.state) {
-          setLearning({
-            ...data.state,
-            isAuthenticated: true,
-          });
-        } else {
-          setLearning(loadLocalLearningState());
-        }
-        setLoaded(true);
-      })
-      .catch(() => {
-        if (active) {
-          setLearning(loadLocalLearningState());
-          setLoaded(true);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const completedIds = Object.keys(learning.completed);
-  const completionPct = Math.round(
-    (completedIds.length / LESSON_SEQUENCE.length) * 100,
-  );
-  const nextLessonId = getNextLessonId(
-    learning.completed,
-    learning.placementWorld ?? 1,
-  );
-  const daysTowardFreeze = learning.streakDays % 3;
+  // In course order, so the list reads as a path and not as a log.
+  const doneIds = LESSON_SEQUENCE.filter((id) => learning.completed[id]);
+  const nextLesson =
+    LESSONS_BY_ID[getNextLessonId(learning.completed, learning.placementWorld ?? 1)];
+  const toImprove = doneIds.filter((id) => learning.completed[id] < 3);
 
   return (
     <div className="min-h-screen text-ink">
       <AppHeader />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 pb-16">
         {!loaded ? (
-          <Card className="animate-pulse space-y-4">
-            <div className="h-8 w-64 rounded bg-surface-alt" />
-            <div className="h-24 w-full rounded bg-surface-alt" />
-          </Card>
+          <div className="animate-pulse space-y-4" aria-hidden="true">
+            <div className="h-9 w-72 rounded bg-surface-alt" />
+            <div className="h-28 w-full rounded bg-surface-alt" />
+          </div>
         ) : (
-          <>
-            {/* Student Hero */}
-            <Card
-              tone="gold"
-              className="flex flex-col sm:flex-row sm:items-center justify-between gap-5"
-            >
+          <div className="space-y-12">
+            <header className="flex flex-wrap items-center justify-between gap-5">
               <div className="flex items-center gap-4">
-                <ChildAvatar avatarId={learning.avatar} size={80} />
+                <ChildAvatar avatarId={learning.avatar} size={72} />
                 <div>
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-gold-text">
-                    Student Dashboard
-                    {learning.grade ? ` • Grade ${learning.grade}` : ""}
-                  </p>
-                  <h1 className="text-2xl sm:text-3xl font-display font-extrabold">
+                  <h1 className="text-3xl sm:text-4xl font-display font-extrabold">
                     {learning.isAuthenticated
                       ? `${learning.name}'s Coding Journey`
                       : "Your Coding Journey"}
                   </h1>
-                  <p className="text-sm font-semibold mt-0.5">
-                    {completedIds.length === 0
-                      ? "Fresh start! Complete Lesson 1 to earn your first stars."
-                      : `You have finished ${completedIds.length} of ${LESSON_SEQUENCE.length} PRIMM lessons across 13 worlds!`}
+                  <p className="text-lg text-ink-muted">
+                    {learning.grade ? `Grade ${learning.grade}. ` : ""}
+                    Next: {nextLesson.title}
                   </p>
                 </div>
               </div>
-
-              <Link
-                href={`/lesson/${nextLessonId}`}
-                className="inline-flex items-center justify-center gap-2 min-h-[52px] px-6 rounded-2xl bg-primary text-primary-fg font-display font-extrabold border-2 border-outline storybook-btn shrink-0"
-              >
-                <Play className="w-5 h-5 fill-current" aria-hidden="true" />
-                {completedIds.length === 0 ? "Start Lesson 1" : "Next Lesson"}
+              <Link href={`/lesson/${nextLesson.id}`} className={linkSolid}>
+                {doneIds.length === 0 ? "Start lesson 1" : "Continue"}
+                <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </Link>
-            </Card>
+            </header>
 
-            {/* Metrics */}
-            <section
-              aria-label="Student progress stats"
-              className="grid grid-cols-1 sm:grid-cols-3 gap-4"
-            >
-              <Card interactive className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-                    Lessons Finished
-                  </p>
-                  <BookOpen className="w-5 h-5 text-primary" aria-hidden="true" />
-                </div>
-                <p className="text-3xl font-display font-extrabold">
-                  {completedIds.length} / {LESSON_SEQUENCE.length}
+            <section aria-label="Your progress" className="grid sm:grid-cols-3 gap-x-10 gap-y-8">
+              <div className="space-y-2">
+                <h2 className="text-ink-muted font-sans font-normal tracking-normal text-base">Lessons finished</h2>
+                <p className="text-4xl font-display font-extrabold">
+                  {doneIds.length}
+                  <span className="text-xl text-ink-muted font-normal"> of {LESSON_SEQUENCE.length}</span>
                 </p>
-                <div
-                  role="progressbar"
-                  aria-label="Overall course progress"
-                  aria-valuenow={completionPct}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  className="h-3 w-full rounded-full bg-surface-alt border border-outline overflow-hidden"
-                >
-                  <div
-                    className="h-full bg-primary transition-all duration-300"
-                    style={{ width: `${completionPct}%` }}
-                  />
-                </div>
-              </Card>
-
-              <Card interactive className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-                    Stars Earned
-                  </p>
-                  <Star
-                    className="w-5 h-5 text-gold fill-gold"
-                    aria-hidden="true"
-                  />
-                </div>
-                <p className="text-3xl font-display font-extrabold">
-                  {learning.starsEarned} ★
+                <Bar value={doneIds.length} max={LESSON_SEQUENCE.length} label="Lessons finished" />
+              </div>
+              <div className="space-y-2">
+                <h2 className="text-ink-muted font-sans font-normal tracking-normal text-base">Stars earned</h2>
+                <p className="text-4xl font-display font-extrabold">{learning.starsEarned} ★</p>
+                <p className="text-ink-muted">Every lesson has three.</p>
+              </div>
+              <div className="space-y-2">
+                <h2 className="text-ink-muted font-sans font-normal tracking-normal text-base">Days in a row</h2>
+                <p className="text-4xl font-display font-extrabold">{learning.streakDays}</p>
+                <p className="text-ink-muted">
+                  {learning.freezesLeft === 0
+                    ? "Come back tomorrow to add one."
+                    : `You can miss ${learning.freezesLeft} ${learning.freezesLeft === 1 ? "day" : "days"} and keep it.`}
                 </p>
-                <p className="text-xs font-bold text-ink-muted">
-                  Up to {LESSON_SEQUENCE.length * 3} ★ across all 13 worlds
-                </p>
-              </Card>
-
-              <Card interactive className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-                    Active Days &amp; Freezes
-                  </p>
-                  <Flame className="w-5 h-5 text-warm" aria-hidden="true" />
-                </div>
-                <p className="text-3xl font-display font-extrabold">
-                  {learning.streakDays}{" "}
-                  {learning.streakDays === 1 ? "day" : "days"}
-                </p>
-                <p className="text-xs font-bold text-ink-muted inline-flex items-center gap-1">
-                  <Snowflake className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-                  {learning.freezesLeft} earned • {daysTowardFreeze}/3 days to next
-                  freeze
-                </p>
-              </Card>
+              </div>
             </section>
 
-            {/* All 13 Worlds Progress */}
-            <Card className="space-y-4">
-              <h2 className="text-xl font-display font-extrabold flex items-center gap-2">
-                <Award className="w-5 h-5 text-gold" aria-hidden="true" />
-                All 13 Worlds Progress
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {CURRICULUM_WORLDS.map((w) => {
-                  const done = w.lessonIds.filter(
-                    (id) => (learning.completed[id] ?? 0) > 0,
-                  ).length;
-                  const stars = w.lessonIds.reduce(
-                    (s, id) => s + (learning.completed[id] ?? 0),
-                    0,
-                  );
-                  return (
-                    <div
-                      key={w.id}
-                      className="p-3.5 rounded-xl bg-surface-alt border border-outline-subtle space-y-1"
-                    >
-                      <p className="text-[11px] font-extrabold uppercase text-ink-muted">
-                        World {w.number} • {w.mode}
-                      </p>
-                      <h3 className="text-base font-display font-extrabold">
-                        {w.title}
-                      </h3>
-                      <p className="text-xs font-bold">
-                        {done}/{w.lessonIds.length} lessons • {stars}/
-                        {w.lessonIds.length * 3} ★
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
-
-            {/* Completed Lessons */}
-            <Card className="space-y-3">
-              <h2 className="text-xl font-display font-extrabold">
-                Completed Lessons (Replay Anytime)
-              </h2>
-              {completedIds.length === 0 ? (
-                <p className="text-sm font-semibold text-ink-muted">
-                  No lessons finished yet — start World 1, Lesson 1 and your solved
-                  lessons will appear here!
+            <section aria-labelledby="done-heading" className="space-y-4">
+              <div>
+                <h2 id="done-heading" className="text-2xl font-display font-bold">
+                  Lessons you have finished
+                </h2>
+                <p className="text-lg text-ink-muted">
+                  {doneIds.length === 0
+                    ? "Nothing here yet. Finish lesson 1 and it will appear, ready to review."
+                    : toImprove.length > 0
+                      ? `${toImprove.length} of these still ${toImprove.length === 1 ? "has a star" : "have stars"} to earn. Open one to review the lecture or finish the last steps.`
+                      : "Three stars on every one. Open any of them to review."}
                 </p>
-              ) : (
-                <ul className="space-y-2">
-                  {completedIds.map((id) => {
+              </div>
+              {doneIds.length > 0 && (
+                <ul className="border-t border-outline-subtle">
+                  {doneIds.map((id) => {
                     const lesson = LESSONS_BY_ID[id];
-                    if (!lesson) return null;
                     return (
-                      <li key={id}>
+                      <li key={id} className="border-b border-outline-subtle">
                         <Link
                           href={`/lesson/${id}`}
-                          className="min-h-[54px] p-3 rounded-xl bg-surface-alt border border-outline-subtle hover:border-primary flex items-center justify-between gap-3"
+                          className="min-h-[60px] py-3 px-2 flex items-center justify-between gap-4 hover:bg-surface-alt/60"
                         >
-                          <div>
-                            <p className="font-extrabold text-sm">{lesson.title}</p>
-                            <p className="text-xs font-semibold text-ink-muted inline-flex items-center gap-1">
-                              <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                              {lesson.worldTitle} — tap to review or replay
-                            </p>
-                          </div>
-                          <ProgressStars earned={learning.completed[id]} size="sm" />
+                          <span>
+                            <span className="block font-bold text-lg leading-snug">{lesson.title}</span>
+                            <span className="block text-ink-muted">{lesson.worldTitle}</span>
+                          </span>
+                          <ProgressStars earned={learning.completed[id]} size="sm" className="shrink-0" />
                         </Link>
                       </li>
                     );
                   })}
                 </ul>
               )}
-            </Card>
-          </>
+            </section>
+          </div>
         )}
       </main>
     </div>

@@ -15,10 +15,13 @@ export type AstRequirement =
   | "list"
   | "assign"
   | "input"
+  | "fstring"
   | "import_random"
   | "import_turtle";
 
 export interface TurtleCheckRule {
+  /** For shapes with an exact number of sides. */
+  maxSegments?: number;
   minSegments: number;
   expectedLength?: number;
   tolerance?: number;

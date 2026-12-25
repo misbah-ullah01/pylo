@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ChildAvatar } from "@/components/ui/ChildAvatar";
 import { Dialog } from "@/components/ui/Dialog";
-import { CURRICULUM_WORLDS, LESSONS_BY_ID } from "@/data/curriculum";
+import { ALL_LESSONS, CURRICULUM_WORLDS, LESSONS_BY_ID } from "@/data/curriculum";
 
 interface AdminUserRow {
   id: string;
@@ -203,7 +203,7 @@ export default function AdminDashboardPage() {
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
         <section className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-danger mb-1">
+            <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-danger mb-1">
               <ShieldAlert className="w-4 h-4" />
               Hidden Admin Control Center • {user.email}
             </p>
@@ -291,7 +291,7 @@ export default function AdminDashboardPage() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search name or email..."
-                className="w-full min-h-[42px] pl-9 pr-3 rounded-[var(--radius-sm)] bg-surface-alt border-2 border-outline text-sm font-bold text-ink"
+                className="w-full min-h-[42px] pl-9 pr-3 rounded-[var(--radius-sm)] bg-surface-alt border border-outline text-sm font-bold text-ink"
               />
             </div>
           </div>
@@ -363,7 +363,7 @@ export default function AdminDashboardPage() {
                             {u.starsEarned} / 198
                           </p>
                           <p className="text-xs font-semibold text-ink-muted">
-                            {u.lessonsCompleted} / 66 lessons
+                            {u.lessonsCompleted} / {ALL_LESSONS.length} lessons
                           </p>
                         </td>
                         <td className="py-3 px-3 font-bold">
@@ -414,7 +414,7 @@ export default function AdminDashboardPage() {
         <Card className="space-y-4">
           <h2 className="font-display font-extrabold text-xl flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-primary" />
-            Curriculum Inspector (All 13 Worlds • 66 Lessons Unlocked)
+            All {ALL_LESSONS.length} lessons, unlocked
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {CURRICULUM_WORLDS.map((w) => (
@@ -495,7 +495,7 @@ export default function AdminDashboardPage() {
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="New password (min 8 chars)"
-                className="w-full min-h-[46px] px-3.5 rounded-[var(--radius-sm)] bg-surface-alt border-2 border-outline text-sm font-bold text-ink"
+                className="w-full min-h-[46px] px-3.5 rounded-[var(--radius-sm)] bg-surface-alt border border-outline text-sm font-bold text-ink"
               />
               <div className="flex justify-end gap-2">
                 <Button

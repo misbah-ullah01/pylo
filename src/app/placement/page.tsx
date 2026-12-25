@@ -2,44 +2,55 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowRight, CheckCircle2, Compass, Sparkles } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useSession } from "@/components/auth/SessionProvider";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { PipMascot } from "@/components/ui/PipMascot";
+import { linkPlain, linkSolid } from "@/components/ui/linkStyles";
+import { CURRICULUM_WORLDS } from "@/data/curriculum";
 import { saveLocalPlacementWorld } from "@/lib/progress/localProgress";
+import { shuffledIndexes } from "@/lib/shuffle";
 
+/** One question for each idea taught before Choice Castle. The first option is right. */
 const QUESTIONS = [
   {
-    q: "1. A robot starts at square 0 and runs: Repeat 4x [Forward]. Which square does it stop on?",
-    options: ["Square 4", "Square 1", "Square 5"],
+    q: "print shows things on the screen. What does this show?",
+    code: "print(\"2 + 3\")",
+    options: ["2 + 3", "5", "\"2 + 3\""],
     correct: 0,
   },
   {
-    q: "2. If you put 'Turn Right' INSIDE a Repeat 4x loop vs OUTSIDE it, what changes?",
-    options: [
-      "Inside repeats the turn 4 times; outside turns only once at the end",
-      "Nothing changes",
-      "Outside makes it turn 4 times",
-    ],
+    q: "And this one?",
+    code: "print(10 - 2 * 3)",
+    options: ["4", "24", "10 - 2 * 3"],
     correct: 0,
   },
   {
-    q: "3. If stars = 2, what does 'if stars >= 3: Enter else: Wait' choose?",
-    options: ["Wait", "Enter", "Both Enter and Wait"],
+    q: "What does this program show?",
+    code: "coins = 5\ncoins = coins + 3\nprint(coins)",
+    options: ["8", "5", "coins"],
     correct: 0,
   },
   {
-    q: "4. You start with coins = 5, then run coins = coins + 3. What is inside coins now?",
-    options: ["8", "3", "53"],
+    q: "The user types 4. What does this show?",
+    code: "n = input()\nprint(n + n)",
+    options: ["44", "8", "n + n"],
+    correct: 0,
+  },
+  {
+    q: "What does this program show?",
+    code: "a = 2\nb = a\na = 10\nprint(b)",
+    options: ["2", "10", "a"],
     correct: 0,
   },
 ];
 
+/** Learners who pass skip the three worlds these questions cover. */
+const PASS = 4;
+const SKIP_TO = 4;
+
 export default function PlacementCheckPage() {
-  const router = useRouter();
   const { refreshSession } = useSession();
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
@@ -47,7 +58,7 @@ export default function PlacementCheckPage() {
 
   const allAnswered = Object.keys(answers).length === QUESTIONS.length;
   const score = QUESTIONS.filter((q, i) => answers[i] === q.correct).length;
-  const recommendedWorld = score >= 3 ? 4 : 1;
+  const recommendedWorld = score >= PASS ? SKIP_TO : 1;
 
   const handleFinish = async () => {
     setSaving(true);
@@ -68,94 +79,87 @@ export default function PlacementCheckPage() {
   return (
     <div className="min-h-screen text-ink">
       <AppHeader />
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-        <Card tone="gold" className="flex flex-col sm:flex-row items-center gap-4">
-          <PipMascot expression={submitted ? "cheering" : "thinking"} size={84} animate />
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-gold-text inline-flex items-center gap-1">
-              <Compass className="w-3.5 h-3.5" />
-              5-Minute Placement Check
-            </p>
-            <h1 className="text-2xl sm:text-3xl font-display font-extrabold">
-              Find Your Starting Point
-            </h1>
-            <p className="text-sm font-semibold mt-0.5">
-              Already used Scratch or blocks before? Score 3 or 4 out of 4 to jump straight to{" "}
-              <strong>World 4: Bridge to Python</strong>!
-            </p>
-          </div>
-        </Card>
-
+      <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-10 pb-16 space-y-10">
         {!submitted ? (
-          <Card className="space-y-6">
-            {QUESTIONS.map((item, idx) => (
-              <div key={idx} className="space-y-2.5">
-                <p className="text-sm sm:text-base font-extrabold text-ink">
-                  {item.q}
-                </p>
-                <div className="space-y-2">
-                  {item.options.map((opt, oIdx) => (
-                    <button
-                      key={oIdx}
-                      type="button"
-                      onClick={() =>
-                        setAnswers((prev) => ({ ...prev, [idx]: oIdx }))
-                      }
-                      className={`w-full text-left p-3 rounded-xl border-2 text-sm font-bold cursor-pointer transition-all ${
-                        answers[idx] === oIdx
-                          ? "bg-primary/15 border-primary text-ink"
-                          : "bg-surface-alt border-outline-subtle hover:border-outline text-ink"
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
+          <>
+            <div className="space-y-3">
+              <h1 className="text-3xl sm:text-4xl font-display font-extrabold">
+                Find your starting point
+              </h1>
+              <p className="text-lg text-ink-muted max-w-[60ch]">
+                Five short questions about print and variables. If you have typed some Python before,
+                you may already know the first three worlds. Get four right and you can start at
+                World {SKIP_TO}, {CURRICULUM_WORLDS[SKIP_TO - 1].title}. Not sure about one? Just guess.
+              </p>
+            </div>
 
-            <Button
-              variant="primary"
-              size="lg"
-              disabled={!allAnswered || saving}
-              onClick={handleFinish}
-              className="w-full"
-            >
-              {saving ? "Saving your starting point..." : "Check My Starting Point"}
-              <ArrowRight className="w-5 h-5" />
-            </Button>
-          </Card>
-        ) : (
-          <Card tone="info" className="text-center space-y-4 py-8">
-            <CheckCircle2 className="w-12 h-12 text-success mx-auto" />
-            <h2 className="text-2xl font-display font-extrabold">
-              You Scored {score} / {QUESTIONS.length}!
-            </h2>
-            <p className="text-sm sm:text-base font-bold max-w-md mx-auto">
-              {recommendedWorld === 4
-                ? "You already know sequences, loops, conditions, and variables! We unlocked World 4: Bridge to Python for you (and you can still visit Worlds 1–3 anytime)."
-                : "World 1: Robot Village is the perfect starting point to build rock-solid coding habits step by step!"}
-            </p>
-            <div className="flex flex-wrap justify-center gap-3 pt-2">
-              <Button
-                variant="primary"
-                size="lg"
-                onClick={() =>
-                  router.push(
-                    recommendedWorld === 4 ? "/lesson/w04-l01" : "/lesson/w01-l01",
-                  )
-                }
-              >
-                <Sparkles className="w-4 h-4" />
-                Start {recommendedWorld === 4 ? "World 4: Bridge to Python" : "World 1: Robot Village"}
+            <ol className="space-y-9">
+              {QUESTIONS.map((item, idx) => (
+                <li key={item.code}>
+                  <fieldset className="space-y-2.5 min-w-0">
+                    <legend className="text-lg font-bold mb-3">
+                      {idx + 1}. {item.q}
+                    </legend>
+                    <pre className="mb-3 px-4 py-3 rounded-[var(--radius-md)] border border-outline-subtle bg-surface font-mono text-base whitespace-pre-wrap">
+                      {item.code}
+                    </pre>
+                    {shuffledIndexes(item.options.length, item.code).map((oIdx) => (
+                      <button
+                        key={oIdx}
+                        type="button"
+                        aria-pressed={answers[idx] === oIdx}
+                        onClick={() => setAnswers((prev) => ({ ...prev, [idx]: oIdx }))}
+                        className={`w-full text-left min-h-[48px] px-4 py-3 rounded-[var(--radius-md)] border text-base cursor-pointer ${
+                          answers[idx] === oIdx
+                            ? "bg-info-bg border-primary"
+                            : "bg-surface border-outline-subtle hover:border-primary"
+                        }`}
+                      >
+                        {item.options[oIdx]}
+                      </button>
+                    ))}
+                  </fieldset>
+                </li>
+              ))}
+            </ol>
+
+            <div className="flex flex-wrap items-center gap-4">
+              <Button size="lg" disabled={!allAnswered || saving} onClick={handleFinish}>
+                {saving ? "Saving" : "See where to start"}
+                <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </Button>
-              <Link href="/map">
-                <Button variant="secondary" size="lg">
-                  Open World Map
-                </Button>
+              {!allAnswered && (
+                <p className="text-ink-muted">
+                  {Object.keys(answers).length} of {QUESTIONS.length} answered
+                </p>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="space-y-6">
+            <PipMascot expression="cheering" size={96} />
+            <h1 className="text-3xl sm:text-4xl font-display font-extrabold">
+              Start at World {recommendedWorld}
+            </h1>
+            <p className="text-lg text-ink-muted max-w-[60ch]">
+              You got {score} of {QUESTIONS.length} right.{" "}
+              {recommendedWorld === SKIP_TO
+                ? "You already know print and variables, so you can go straight to making choices. The first three worlds stay open if you want to look something up."
+                : "World 1 is the right place. It builds the ideas these questions ask about, one at a time."}
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Link
+                href={`/lesson/${CURRICULUM_WORLDS[recommendedWorld - 1].lessonIds[0]}`}
+                className={linkSolid}
+              >
+                Start World {recommendedWorld}
+                <ArrowRight className="w-5 h-5" aria-hidden="true" />
+              </Link>
+              <Link href="/map" className={linkPlain}>
+                Open the world map
               </Link>
             </div>
-          </Card>
+          </div>
         )}
       </main>
     </div>

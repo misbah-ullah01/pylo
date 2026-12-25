@@ -327,6 +327,7 @@ export function usePyodideRunner() {
         inputPrompt: null,
         testResults: null,
         allPassed: false,
+        methodFeedback: null,
         timedOut: false,
         stopped: false,
       }));

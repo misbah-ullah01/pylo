@@ -20,10 +20,10 @@ import {
   registerUser,
 } from "@/lib/server/userRepository";
 
-describe("PRIMM 13-World / 66-Lesson Curriculum Integrity", () => {
-  it("contains exactly 13 worlds and 66 lessons with zero raw backticks in hooks or prompts", () => {
+describe("Curriculum integrity", () => {
+  it("contains exactly 13 worlds and 72 lessons with zero raw backticks in hooks or prompts", () => {
     expect(CURRICULUM_WORLDS.length).toBe(13);
-    expect(ALL_LESSONS.length).toBe(66);
+    expect(ALL_LESSONS.length).toBe(72);
 
     for (const lesson of ALL_LESSONS) {
       expect(lesson.hook).not.toContain("`");

@@ -14,14 +14,13 @@ export function ThemeToggle() {
       onClick={toggleTheme}
       aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
       title={isDark ? "Switch to light theme" : "Switch to dark theme"}
-      className="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-3.5 rounded-full bg-surface text-ink border-[2.5px] border-outline storybook-btn cursor-pointer font-display font-extrabold text-sm"
+      className="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-3.5 rounded-[var(--radius-md)] bg-surface text-ink border border-outline storybook-btn cursor-pointer font-display font-extrabold text-sm"
     >
       {isDark ? (
         <Sun className="w-5 h-5 text-gold" aria-hidden="true" />
       ) : (
         <Moon className="w-5 h-5 text-primary" aria-hidden="true" />
       )}
-      <span className="hidden sm:inline">{isDark ? "Light" : "Dark"}</span>
     </button>
   );
 }

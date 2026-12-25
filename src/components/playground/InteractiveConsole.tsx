@@ -27,7 +27,7 @@ export function InteractiveConsole({
   return (
     <Card className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-display font-extrabold">Console Output</h2>
+        <h2 className="text-base font-display font-extrabold">What Python says</h2>
         <span
           data-testid="runner-status"
           className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full border border-outline ${
@@ -73,7 +73,7 @@ export function InteractiveConsole({
               onChange={(e) => setInputValue(e.target.value)}
               autoFocus
               placeholder="Type your answer and press Enter…"
-              className="flex-1 min-w-[160px] min-h-[44px] px-3.5 rounded-[var(--radius-sm)] bg-surface text-ink border-2 border-outline font-mono text-sm"
+              className="flex-1 min-w-[160px] min-h-[44px] px-3.5 rounded-[var(--radius-sm)] bg-surface text-ink border border-outline font-mono text-sm"
             />
             <Button type="submit" variant="primary">
               <Send className="w-4 h-4" aria-hidden="true" />
@@ -93,7 +93,7 @@ export function InteractiveConsole({
           <div className="p-3.5 rounded-[var(--radius-md)] bg-danger-bg border-2 border-danger flex items-start gap-3">
             <PipMascot expression="encouraging" size={56} />
             <div className="space-y-1 min-w-0">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-ink">
+              <p className="text-xs font-extrabold text-ink">
                 Pip says
                 {runner.error.lineNumber
                   ? ` (Line ${runner.error.lineNumber})`
@@ -119,7 +119,7 @@ export function InteractiveConsole({
         role="status"
         tabIndex={0}
         data-testid="console-stdout"
-        className="p-3.5 rounded-[var(--radius-sm)] bg-code-bg text-[var(--text-on-code)] font-mono text-xs sm:text-sm min-h-[76px] max-h-[240px] overflow-auto whitespace-pre-wrap"
+        className="p-3.5 rounded-[var(--radius-sm)] bg-code-bg text-[var(--text-on-code)] font-mono text-base min-h-[76px] max-h-[240px] overflow-auto whitespace-pre-wrap"
       >
         <code>
           {runner.stdout

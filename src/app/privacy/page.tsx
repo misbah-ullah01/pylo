@@ -12,14 +12,14 @@ export default function PrivacyNoticePage() {
       <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         <Link
           href="/"
-          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-surface border-2 border-outline storybook-btn font-display font-extrabold text-sm"
+          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-surface border border-outline storybook-btn font-display font-extrabold text-sm"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           Back to Home
         </Link>
 
         <Card tone="info" className="space-y-2">
-          <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-info-text">
+          <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-info-text">
             <ShieldCheck className="w-4 h-4" aria-hidden="true" />
             Children&apos;s Privacy Notice • Version 2026-12-v2
           </p>
@@ -70,7 +70,7 @@ export default function PrivacyNoticePage() {
                 sandboxed Pyodide).
               </li>
               <li>
-                All Bot Check AI helpers in Worlds 1–13 are pre-written and
+                All Bot Check AI helpers in the lessons are pre-written and
                 scripted — no child code or personal details are sent to any
                 external AI company.
               </li>
